@@ -159,7 +159,8 @@ export default function YearView({
         return (
           <article
             key={month}
-            className="flex min-h-0 min-w-0 flex-col rounded-xl border border-black/[0.05] bg-[#FAFAFB] p-2 transition-colors hover:border-accent/40 hover:bg-white dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.05]"
+            className="flex min-h-0 min-w-0 cursor-pointer flex-col rounded-xl border border-black/[0.05] bg-[#FAFAFB] p-2 transition-colors hover:border-accent/40 hover:bg-white dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.05]"
+            onClick={() => onPickMonth(year, month)}
           >
             <div className="flex shrink-0 items-center justify-between gap-1 pb-0.5">
               <button
@@ -170,7 +171,10 @@ export default function YearView({
                     : 'text-ink hover:bg-black/[0.04] hover:text-accent dark:hover:bg-white/[0.07]'
                 }`}
                 title={`查看 ${year}年${month}月`}
-                onClick={() => onPickMonth(year, month)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onPickMonth(year, month)
+                }}
               >
                 {month}月
               </button>
@@ -216,20 +220,23 @@ export default function YearView({
                 const tone = isToday
                   ? 'bg-accent font-semibold text-white shadow-sm shadow-accent/30'
                   : isSelected
-                    ? 'font-semibold text-accent ring-1 ring-accent/45'
+                    ? 'bg-transparent font-semibold text-accent ring-1 ring-accent/45'
                     : isWeekend
-                      ? 'text-[#E0685A] hover:bg-black/[0.05] dark:text-[#F08375] dark:hover:bg-white/[0.08]'
-                      : 'text-ink hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
+                      ? 'bg-transparent text-[#E0685A] hover:bg-black/[0.05] dark:text-[#F08375] dark:hover:bg-white/[0.08]'
+                      : 'bg-transparent text-ink hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
 
                 return (
                   <button
                     key={dateKey}
                     type="button"
                     data-heat={isToday ? 0 : level}
-                    className={`relative mx-auto flex size-[17px] items-center justify-center rounded-full border-none bg-transparent p-0 text-[9.5px] leading-none tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 ${tone}`}
+                    className={`relative mx-auto flex size-[17px] items-center justify-center rounded-full border-none p-0 text-[9.5px] leading-none tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 ${tone}`}
                     title={titleParts.join(' · ')}
                     aria-label={titleParts.join('，')}
-                    onClick={() => handleDayClick(dateKey)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleDayClick(dateKey)
+                    }}
                     onDoubleClick={(e) => {
                       e.stopPropagation()
                       handleDayDoubleClick(dateKey)
@@ -237,7 +244,11 @@ export default function YearView({
                   >
                     {d}
                     {markCount > 0 && (
-                      <i className="pointer-events-none absolute bottom-[1px] left-1/2 size-[3px] -translate-x-1/2 rounded-full bg-accent" />
+                      <i
+                        className={`pointer-events-none absolute bottom-[1px] left-1/2 size-[3px] -translate-x-1/2 rounded-full ${
+                          isToday ? 'bg-white/90' : 'bg-accent'
+                        }`}
+                      />
                     )}
                     {hasCountdown && (
                       <i className="pointer-events-none absolute -top-[1px] -right-[1px] size-[3px] rounded-full bg-[#B27A2B]" />

@@ -5,7 +5,12 @@ import { Solar } from 'lunar-javascript'
 import { useApp } from '../../context/AppContext'
 import { getDayDetailMeta, getNextLegalHoliday, resolveLunarToSolarDateKey } from '../../services/calendarEngine'
 import { MARK_COLORS } from '../../services/db'
-import { computeCountdownMeta, formatSmartCountdownParts, getTodayKey } from '../../utils/date'
+import {
+  computeCountdownMeta,
+  formatSmartCountdownParts,
+  getTodayKey
+} from '../../utils/date'
+import type { CountdownDisplayMode } from '../../utils/date'
 import type { CountdownDay, CountdownMeta, CountdownRepeat } from '../../types/riji'
 
 const COUNTDOWN_EMOJIS = ['🎂', '🎉', '💕', '💍', '✈️', '🎓', '🏖️', '🎯', '🏮', '📚', '🌟', '🎁']
@@ -105,12 +110,32 @@ export default function CountdownView() {
 
   const todayKey = getTodayKey()
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all')
-  const [displayMode, setDisplayMode] = useState<'smart' | 'days'>('smart')
+  const [displayMode, setDisplayMode] = useState<CountdownDisplayMode>('smart')
+  const [cardUnitOverrides, setCardUnitOverrides] = useState<Record<string, CountdownDisplayMode>>({})
+
+  const resolveEffectiveUnit = (cardKey: string, daysLeft: number): CountdownDisplayMode => {
+    const explicit = cardUnitOverrides[cardKey] ?? displayMode
+    if (explicit !== 'smart') return explicit
+    if (daysLeft >= 30) return 'months'
+    if (daysLeft < 0 && Math.abs(daysLeft) >= 7) return 'weeks'
+    return 'days'
+  }
+
+  const cycleCardUnit = (cardKey: string, daysLeft: number) => {
+    if (daysLeft === 0) return
+    const curUnit = resolveEffectiveUnit(cardKey, daysLeft)
+    const nextUnit: CountdownDisplayMode =
+      curUnit === 'days' ? 'weeks' : curUnit === 'weeks' ? 'months' : 'days'
+    setCardUnitOverrides((prev) => ({ ...prev, [cardKey]: nextUnit }))
+  }
+
   const nextHoliday = useMemo(() => getNextLegalHoliday(todayKey), [todayKey])
   const showAutoHoliday = filter !== 'past' && nextHoliday !== null
+  const holidayCardKey = nextHoliday ? `legal-holiday-${nextHoliday.dateKey}` : 'legal-holiday'
+  const holidayMode = cardUnitOverrides[holidayCardKey] ?? displayMode
   const holidayParts =
     nextHoliday && !nextHoliday.isOngoing
-      ? formatSmartCountdownParts(nextHoliday.daysLeft, displayMode).parts
+      ? formatSmartCountdownParts(nextHoliday.daysLeft, holidayMode).parts
       : []
   const holidayEmoji = nextHoliday?.name.includes('春节') ? '🎉' : '🏖️'
   const holidaySubtitle = nextHoliday
@@ -277,10 +302,20 @@ export default function CountdownView() {
     pushToast(item.pinned ? `已取消置顶：${item.title}` : `已置顶：${item.title}`, 'info')
   }
 
+  const DISPLAY_MODE_ORDER: ReadonlyArray<CountdownDisplayMode> = ['smart', 'days', 'weeks', 'months']
+  const DISPLAY_MODE_LABEL: Record<CountdownDisplayMode, string> = {
+    smart: '智能格式',
+    days: '纯天数格式',
+    weeks: '周数格式',
+    months: '月数格式'
+  }
+
   const toggleDisplayMode = () => {
+    setCardUnitOverrides({})
     setDisplayMode((prev) => {
-      const next = prev === 'smart' ? 'days' : 'smart'
-      pushToast(next === 'smart' ? '已切换为智能月 / 周 / 天展示' : '已切换为纯天数展示', 'info')
+      const idx = DISPLAY_MODE_ORDER.indexOf(prev)
+      const next = DISPLAY_MODE_ORDER[(idx + 1) % DISPLAY_MODE_ORDER.length]
+      pushToast(`已切换为${DISPLAY_MODE_LABEL[next]}（也可点击卡片数字单独切换）`, 'info')
       return next
     })
   }
@@ -332,8 +367,8 @@ export default function CountdownView() {
           <button
             type="button"
             className="inline-flex size-8 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/40 dark:hover:bg-white/[0.07]"
-            title={`当前：${displayMode === 'smart' ? '智能月 / 周 / 天格式' : '纯天数格式'}，点击切换`}
-            aria-label={displayMode === 'smart' ? '切换为纯天数展示' : '切换为智能展示'}
+            title={`当前：${DISPLAY_MODE_LABEL[displayMode]}，点击全局切换（也可点单卡数字切换）`}
+            aria-label="切换倒数日单位格式"
             onClick={toggleDisplayMode}
           >
             <MoreHorizontal size={19} strokeWidth={2} />
@@ -418,9 +453,15 @@ export default function CountdownView() {
                     </span>
                   </div>
                 ) : (
-                  <div
-                    className="flex items-baseline justify-center gap-0.5 whitespace-nowrap text-accent tabular-nums"
-                    aria-label={holidayParts.map((p) => `${p.num}${p.unit || ''}`).join(' ')}
+                  <button
+                    type="button"
+                    className="flex cursor-pointer items-baseline justify-center gap-0.5 rounded-xl border-none bg-transparent px-3 py-1 whitespace-nowrap text-accent tabular-nums outline-none transition-all hover:bg-accent-soft/75 active:scale-95 focus-visible:ring-2 focus-visible:ring-accent/40"
+                    title="点击切换：天数 / 周数 / 月数"
+                    aria-label={`${holidayParts.map((p) => `${p.num}${p.unit || ''}`).join(' ')}，点击切换单位`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      cycleCardUnit(holidayCardKey, nextHoliday.daysLeft)
+                    }}
                   >
                     {holidayParts.map((part, idx) => (
                       <span key={`${part.num}-${idx}`} className="inline-flex items-baseline">
@@ -438,7 +479,7 @@ export default function CountdownView() {
                         )}
                       </span>
                     ))}
-                  </div>
+                  </button>
                 )}
 
                 <p
@@ -450,7 +491,8 @@ export default function CountdownView() {
               </article>
             )}
             {sorted.map(({ item, meta }) => {
-              const { parts } = formatSmartCountdownParts(meta.daysLeft, displayMode)
+              const cardMode = cardUnitOverrides[item.id] ?? displayMode
+              const { parts } = formatSmartCountdownParts(meta.daysLeft, cardMode)
               const isToday = meta.status === 'today'
               const isPast = meta.status === 'past'
               const repeat = resolveItemRepeat(item)
@@ -551,9 +593,18 @@ export default function CountdownView() {
                     </h2>
                   </div>
 
-                  <div
-                    className="flex items-baseline justify-center gap-0.5 whitespace-nowrap text-accent tabular-nums"
-                    aria-label={parts.map((p) => `${p.num}${p.unit || ''}`).join(' ')}
+                  <button
+                    type="button"
+                    className={`flex items-baseline justify-center gap-0.5 rounded-xl border-none bg-transparent px-3 py-1 whitespace-nowrap text-accent tabular-nums outline-none transition-all focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                      isToday ? 'cursor-default' : 'cursor-pointer hover:bg-accent-soft/75 active:scale-95'
+                    }`}
+                    title={isToday ? undefined : '点击切换：天数 / 周数 / 月数'}
+                    aria-label={`${parts.map((p) => `${p.num}${p.unit || ''}`).join(' ')}${isToday ? '' : '，点击切换单位'}`}
+                    onClick={(e) => {
+                      if (isToday) return
+                      e.stopPropagation()
+                      cycleCardUnit(item.id, meta.daysLeft)
+                    }}
                   >
                     {parts.map((part, idx) => (
                       <span key={`${part.num}-${idx}`} className="inline-flex items-baseline">
@@ -571,7 +622,7 @@ export default function CountdownView() {
                         )}
                       </span>
                     ))}
-                  </div>
+                  </button>
 
                   <p
                     className="m-0 max-w-full text-[11.5px] leading-[1.55] text-[#9CA3AF] tabular-nums dark:text-[#7C8492]"

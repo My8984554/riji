@@ -246,18 +246,54 @@ export interface SmartCountdownPart {
   unit?: string
 }
 
-/** 倒数纪念日卡片中层的智能数字拆分（智能模式 / 纯天数模式） */
+export type CountdownDisplayMode = 'smart' | 'days' | 'weeks' | 'months'
+
+/** 倒数纪念日卡片中层的数字拆分（支持智能 / 天数 / 周数 / 月数） */
 export function formatSmartCountdownParts(
   daysLeft: number,
-  displayMode: 'smart' | 'days'
+  displayMode: CountdownDisplayMode
 ): { parts: SmartCountdownPart[] } {
+  if (daysLeft === 0) return { parts: [{ num: '今天' }] }
+  const abs = Math.abs(daysLeft)
+
   if (displayMode === 'days') {
-    if (daysLeft === 0) return { parts: [{ num: '今天' }] }
-    const abs = Math.abs(daysLeft)
     return { parts: [{ num: String(abs), unit: '天' }] }
   }
 
-  if (daysLeft === 0) return { parts: [{ num: '今天' }] }
+  if (displayMode === 'weeks') {
+    const weeks = Math.floor(abs / 7)
+    const rem = abs % 7
+    if (weeks === 0) {
+      return { parts: [{ num: (abs / 7).toFixed(1), unit: '周' }] }
+    }
+    if (rem > 0) {
+      return {
+        parts: [
+          { num: String(weeks), unit: '周' },
+          { num: String(rem), unit: '天' }
+        ]
+      }
+    }
+    return { parts: [{ num: String(weeks), unit: '周' }] }
+  }
+
+  if (displayMode === 'months') {
+    const months = Math.floor(abs / 30)
+    const rem = abs % 30
+    if (months === 0) {
+      return { parts: [{ num: (abs / 30).toFixed(1), unit: '月' }] }
+    }
+    if (rem > 0) {
+      return {
+        parts: [
+          { num: String(months), unit: '月' },
+          { num: String(rem), unit: '天' }
+        ]
+      }
+    }
+    return { parts: [{ num: String(months), unit: '月' }] }
+  }
+
   if (daysLeft > 0 && daysLeft < 30) return { parts: [{ num: String(daysLeft) }] }
   if (daysLeft >= 30) {
     const months = Math.floor(daysLeft / 30)
@@ -273,10 +309,9 @@ export function formatSmartCountdownParts(
     return { parts: [{ num: String(months), unit: '月' }] }
   }
 
-  const past = Math.abs(daysLeft)
-  if (past < 7) return { parts: [{ num: String(past), unit: '天' }] }
-  const weeks = Math.floor(past / 7)
-  const rem = past % 7
+  if (abs < 7) return { parts: [{ num: String(abs), unit: '天' }] }
+  const weeks = Math.floor(abs / 7)
+  const rem = abs % 7
   if (rem > 0) {
     return {
       parts: [
