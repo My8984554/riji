@@ -49,9 +49,14 @@ interface Window {
 
 declare module 'lunar-javascript' {
   export class Lunar {
+    static fromYmd(lunarYear: number, lunarMonth: number, lunarDay: number): Lunar
     getFestivals(): string[]
     getJieQi(): string
     getDay(): number
+    getDayYi(): string[]
+    getDayJi(): string[]
+    getSolar(): Solar
+    getMonth(): number
     getMonthInChinese(): string
     getDayInChinese(): string
     getYearInGanZhi(): string
@@ -60,6 +65,9 @@ declare module 'lunar-javascript' {
 
   export class Solar {
     static fromYmd(year: number, month: number, day: number): Solar
+    getYear(): number
+    getMonth(): number
+    getDay(): number
     getLunar(): Lunar
     getFestivals(): string[]
   }

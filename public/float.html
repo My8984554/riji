@@ -6,25 +6,67 @@
     <title>日迹悬浮条</title>
     <style>
       :root {
-        --pill-bg: rgba(255, 255, 255, 0.92);
-        --pill-border: rgba(15, 23, 42, 0.12);
+        --pill-bg: rgba(255, 255, 255, 0.94);
+        --pill-border: rgba(15, 23, 42, 0.1);
         --pill-text: #1e2430;
         --pill-sub: #64748b;
         --btn-hover: rgba(15, 23, 42, 0.08);
-        --accent-pomo: #e85d4a;
+        --accent-active: #4772fa;
+        --accent-soft: rgba(71, 114, 250, 0.14);
         --accent-break: #1f9d6d;
-        --accent-timer: #3b82f6;
-        --shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+        --accent-break-soft: rgba(31, 157, 109, 0.14);
+        --shadow: 0 4px 16px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+
+      /* 4 套主题强调色：与主窗 data-accent 换肤令牌同源 */
+      :root[data-accent='blue'] {
+        --accent-active: #4772fa;
+        --accent-soft: rgba(71, 114, 250, 0.14);
+      }
+
+      :root[data-accent='emerald'] {
+        --accent-active: #189a6b;
+        --accent-soft: rgba(24, 154, 107, 0.15);
+      }
+
+      :root[data-accent='coral'] {
+        --accent-active: #e85d4a;
+        --accent-soft: rgba(232, 93, 74, 0.14);
+      }
+
+      :root[data-accent='slate'] {
+        --accent-active: #3b4252;
+        --accent-soft: rgba(59, 66, 82, 0.14);
       }
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --pill-bg: rgba(28, 32, 39, 0.93);
-          --pill-border: rgba(255, 255, 255, 0.13);
+          --pill-bg: rgba(28, 32, 39, 0.94);
+          --pill-border: rgba(255, 255, 255, 0.12);
           --pill-text: #f1f5f9;
           --pill-sub: #94a3b8;
           --btn-hover: rgba(255, 255, 255, 0.12);
-          --shadow: 0 6px 22px rgba(0, 0, 0, 0.42);
+          --shadow: 0 6px 20px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+
+        :root[data-accent='blue'] {
+          --accent-active: #4772fa;
+          --accent-soft: rgba(71, 114, 250, 0.22);
+        }
+
+        :root[data-accent='emerald'] {
+          --accent-active: #34c78e;
+          --accent-soft: rgba(52, 199, 142, 0.22);
+        }
+
+        :root[data-accent='coral'] {
+          --accent-active: #f07160;
+          --accent-soft: rgba(240, 113, 96, 0.22);
+        }
+
+        :root[data-accent='slate'] {
+          --accent-active: #94a3b8;
+          --accent-soft: rgba(148, 163, 184, 0.22);
         }
       }
 
@@ -56,8 +98,8 @@
       .pill {
         position: relative;
         width: 100%;
-        height: 48px;
-        border-radius: 24px;
+        height: 44px;
+        border-radius: 22px;
         background: var(--pill-bg);
         border: 1px solid var(--pill-border);
         box-shadow: var(--shadow);
@@ -65,30 +107,35 @@
         -webkit-backdrop-filter: blur(18px);
         display: flex;
         align-items: center;
-        padding: 0 10px 0 12px;
-        gap: 8px;
+        padding: 0 8px 0 10px;
+        gap: 7px;
         overflow: hidden;
+      }
+
+      .drag-area {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
         -webkit-app-region: drag;
       }
 
       .kind-dot {
-        width: 24px;
-        height: 24px;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 13px;
+        font-size: 12px;
         flex-shrink: 0;
-        background: rgba(232, 93, 74, 0.12);
+        background: var(--accent-soft);
       }
 
       .kind-dot.break {
-        background: rgba(31, 157, 109, 0.14);
-      }
-
-      .kind-dot.timer {
-        background: rgba(59, 130, 246, 0.14);
+        background: var(--accent-break-soft);
       }
 
       .meta {
@@ -106,21 +153,21 @@
       }
 
       .time {
-        font-size: 17px;
+        font-size: 15px;
         font-weight: 700;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.2px;
         color: var(--pill-text);
         font-variant-numeric: tabular-nums;
-        line-height: 1.15;
+        line-height: 1.1;
       }
 
       .label {
-        font-size: 11px;
+        font-size: 10.5px;
         color: var(--pill-sub);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 110px;
+        max-width: 102px;
       }
 
       .badge {
@@ -145,12 +192,19 @@
         align-items: center;
         gap: 2px;
         flex-shrink: 0;
+        opacity: 0.78;
+        transition: opacity 0.16s ease;
         -webkit-app-region: no-drag;
       }
 
+      .actions:hover {
+        opacity: 1;
+      }
+
       .icon-btn {
-        width: 26px;
-        height: 26px;
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
         border-radius: 50%;
         border: none;
         background: transparent;
@@ -167,12 +221,17 @@
         color: var(--pill-text);
       }
 
+      #closeBtn:hover {
+        background: rgba(220, 76, 63, 0.14);
+        color: #dc4c3f;
+      }
+
       .progress-track {
         position: absolute;
-        left: 16px;
-        right: 16px;
-        bottom: 2px;
-        height: 2.5px;
+        left: 14px;
+        right: 14px;
+        bottom: 1.5px;
+        height: 2px;
         border-radius: 2px;
         background: rgba(148, 163, 184, 0.2);
         overflow: hidden;
@@ -182,29 +241,27 @@
         height: 100%;
         width: 0%;
         border-radius: 2px;
-        background: var(--accent-pomo);
+        background: var(--accent-active);
         transition: width 0.25s linear;
       }
 
       .progress-bar.break {
         background: var(--accent-break);
       }
-
-      .progress-bar.timer {
-        background: var(--accent-timer);
-      }
     </style>
   </head>
   <body>
     <div class="wrap">
       <div class="pill" id="pill">
-        <div class="kind-dot" id="kindDot">🍅</div>
-        <div class="meta">
-          <div class="time-row">
-            <span class="time" id="timeText">25:00</span>
-            <button class="badge" id="multiBadge" style="display: none" title="点击切换查看其他计时器">+1</button>
+        <div class="drag-area">
+          <div class="kind-dot" id="kindDot">🍅</div>
+          <div class="meta">
+            <div class="time-row">
+              <span class="time" id="timeText">25:00</span>
+              <button class="badge" id="multiBadge" style="display: none" title="点击切换查看其他计时器">+1</button>
+            </div>
+            <div class="label" id="labelText">深度工作</div>
           </div>
-          <div class="label" id="labelText">深度工作</div>
         </div>
         <div class="actions">
           <button class="icon-btn" id="toggleBtn" title="暂停/继续">
@@ -244,6 +301,7 @@
         const pendingAckTimers = new Map()
 
         const kindDot = document.getElementById('kindDot')
+        const pill = document.getElementById('pill')
         const timeText = document.getElementById('timeText')
         const labelText = document.getElementById('labelText')
         const multiBadge = document.getElementById('multiBadge')
@@ -464,6 +522,7 @@
         function applyState(next) {
           if (!next) return
           snapshot = next
+          document.documentElement.dataset.accent = next.accentTheme || 'blue'
           if (next.primaryKey) {
             selectedKey = next.primaryKey
           }
@@ -533,16 +592,38 @@
           bridge?.sendAction?.({ type: 'toggle', kind: active.kind, timerId: active.timerId })
         })
 
-        mainBtn.addEventListener('click', () => {
+        function returnToMain(delayMs) {
           bridge?.sendAction?.({ type: 'open-main', kind: selectedKey === 'pomodoro' ? 'pomodoro' : 'timer' })
-          setTimeout(() => {
+          if (delayMs > 0) {
+            setTimeout(() => {
+              bridge?.reopenMain?.()
+            }, delayMs)
+          } else {
             bridge?.reopenMain?.()
-          }, 120)
+          }
+        }
+
+        mainBtn.addEventListener('click', () => {
+          returnToMain(120)
+        })
+
+        // 双击胶囊主体直接返回主窗（忽略按钮区域点击）
+        pill.addEventListener('dblclick', (e) => {
+          const target = e.target
+          if (target && target.closest && target.closest('button')) return
+          returnToMain(0)
         })
 
         closeBtn.addEventListener('click', () => {
           bridge?.sendAction?.({ type: 'close' })
           window.close()
+        })
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            bridge?.sendAction?.({ type: 'close' })
+            window.close()
+          }
         })
 
         setInterval(render, 250)

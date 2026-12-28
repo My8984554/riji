@@ -1,7 +1,30 @@
 // 日迹 v1.0 统一领域类型契约
 // 供 Stage 2 及后续所有视图/组件共用，禁止在业务模块内重复定义同义类型。
 
-export type MainTab = 'calendar' | 'pomodoro' | 'timer' | 'countdown'
+export type MainTab = 'todo' | 'calendar' | 'pomodoro' | 'timer' | 'countdown'
+
+export type AccentTheme = 'blue' | 'emerald' | 'coral' | 'slate'
+
+export type AmbientSoundKind = 'off' | 'rain' | 'pink' | 'breeze'
+
+export interface NextHolidayInfo {
+  name: string
+  dateKey: string
+  daysLeft: number
+  isOngoing: boolean
+}
+
+export interface QuickTodoModalState {
+  open: boolean
+  dateKey: string
+  editingMark: MarkItem | null
+}
+
+export interface MainPushResultItem {
+  icon?: string
+  text: string
+  title?: string
+}
 
 export type PomodoroMode = 'focus' | 'shortBreak' | 'longBreak'
 
@@ -21,6 +44,8 @@ export type HolidayBadge = '休' | '班'
 
 export type CountdownStatus = 'upcoming' | 'today' | 'past'
 
+export type CountdownRepeat = 'none' | 'monthly' | 'yearly-solar' | 'yearly-lunar'
+
 /** 日期标记（按日期分桶存储在 riji/marks/YYYY-MM） */
 export interface MarkItem {
   id: string
@@ -28,6 +53,7 @@ export interface MarkItem {
   note?: string
   color?: string
   emoji?: string
+  done?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -57,6 +83,9 @@ export interface CountdownDay {
   emoji?: string
   color?: string
   repeatYearly: boolean
+  repeatType?: CountdownRepeat
+  lunarMonth?: number
+  lunarDay?: number
   pinned: boolean
   createdAt: number
   updatedAt: number
@@ -83,6 +112,8 @@ export interface RijiSettings {
   schemaVersion: number
   pomodoro: PomodoroSettings
   tags: string[]
+  accentTheme: AccentTheme
+  ambientSound: AmbientSoundKind
   updatedAt: number
 }
 
@@ -90,6 +121,8 @@ export interface RijiSettings {
 export interface SettingsPatch {
   pomodoro?: Partial<PomodoroSettings>
   tags?: string[]
+  accentTheme?: AccentTheme
+  ambientSound?: AmbientSoundKind
 }
 
 /** 当前番茄钟运行态 */
@@ -143,6 +176,7 @@ export interface FloatSnapshot {
   pomodoro: PomodoroState
   shortTimers: ShortTimerItem[]
   soundEnabled: boolean
+  accentTheme: AccentTheme
 }
 
 /** 悬浮胶囊 → 主窗的动作 */
@@ -234,6 +268,8 @@ export interface DayDetailMeta {
   holidayName: string | null
   offsetFromToday: number
   offsetLabel: string
+  yi: string[]
+  ji: string[]
 }
 
 /** 倒数日实时推算结果 */
@@ -268,6 +304,9 @@ export interface PluginEnterActionPayload {
   type: 'text' | 'img' | 'files' | 'regex' | 'over' | 'window'
   payload: string | object
   from?: string
+  option?: {
+    text?: string
+  }
 }
 
 /** uTools db / 桌面端本地 JSON 文档（同构，兼容 utools DbDoc） */
@@ -334,11 +373,17 @@ export interface PlatformWindow {
   onDetach(cb: () => void): () => void
   showMain(): void
   restoreSize: (() => void) | null
+  setSubInput(onChange: (text: string) => void, placeholder?: string, isFocus?: boolean): void
+  removeSubInput(): void
 }
 
 export interface PlatformLifecycle {
   onEnter(cb: (action: PluginEnterActionPayload) => void): () => void
   onOut(cb: (isKill: boolean) => void): () => void
+  onMainPush(
+    cb: (action: PluginEnterActionPayload) => MainPushResultItem[],
+    onSelect?: (action: PluginEnterActionPayload) => boolean | undefined
+  ): () => void
 }
 
 export interface PlatformTheme {

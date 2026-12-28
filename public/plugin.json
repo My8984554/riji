@@ -14,20 +14,43 @@
   "features": [
     {
       "code": "calendar",
-      "description": "日迹 — 万年历、日期标记与专注热力图",
+      "description": "日迹 · 万年历与黄历（农历 / 节气 / 休班 / 宜忌 / 专注热力图）",
+      "mainPush": true,
       "cmds": [
         "日迹",
         "日历",
-        "万年历"
+        "万年历",
+        "黄历",
+        "农历"
+      ]
+    },
+    {
+      "code": "todo",
+      "description": "日迹 · 轻量待办清单（自然语言快捷记事 & AI MCP 接入）",
+      "cmds": [
+        "待办",
+        "待办事项",
+        "日程",
+        "清单",
+        "todo",
+        {
+          "type": "regex",
+          "label": "快捷添加待办",
+          "match": "/^(?:待办|记事|todo)\\s+.+$/i",
+          "minLength": 4,
+          "maxLength": 120
+        }
       ]
     },
     {
       "code": "pomodoro",
-      "description": "日迹 — 番茄钟专注与迷你悬浮",
+      "description": "日迹 · 番茄专注时钟（离线白噪音 & 桌面迷你悬浮条）",
       "cmds": [
         "番茄钟",
-        "番茄",
+        "番茄专注",
         "专注",
+        "白噪音",
+        "pomodoro",
         {
           "type": "regex",
           "label": "快捷启动番茄钟",
@@ -39,10 +62,12 @@
     },
     {
       "code": "timer",
-      "description": "日迹 — 短时倒计时（支持多任务并行）",
+      "description": "日迹 · 多任务并行短时倒计时",
       "cmds": [
         "倒计时",
         "计时器",
+        "闹钟",
+        "timer",
         {
           "type": "regex",
           "label": "快捷启动倒计时",
@@ -54,11 +79,225 @@
     },
     {
       "code": "countdown",
-      "description": "日迹 — 重要节点倒数日",
+      "description": "日迹 · 倒数纪念日（法定假期 / 发薪日 / 农历生日循环）",
       "cmds": [
         "倒数日",
-        "纪念日"
+        "纪念日",
+        "倒数纪念日",
+        "放假倒计时",
+        "发薪日"
       ]
     }
-  ]
+  ],
+  "tools": {
+    "add_todo": {
+      "description": "在「日迹」指定日期（默认今天）新增一条待办，可附带备注、Emoji 与颜色。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "待办标题，必填，最多 60 字"
+          },
+          "date": {
+            "type": "string",
+            "description": "待办日期，支持 YYYY-MM-DD、今天、明天、后天、大后天，缺省为今天"
+          },
+          "note": {
+            "type": "string",
+            "description": "可选备注"
+          },
+          "emoji": {
+            "type": "string",
+            "description": "可选 Emoji 图标"
+          },
+          "color": {
+            "type": "string",
+            "description": "可选颜色，支持 coral / amber / emerald / sky / violet / rose 或 #RRGGBB"
+          }
+        },
+        "required": ["title"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean", "description": "是否创建成功" },
+          "id": { "type": "string", "description": "新待办 id" },
+          "date": { "type": "string", "description": "待办所属日期 YYYY-MM-DD" },
+          "title": { "type": "string", "description": "待办标题" },
+          "done": { "type": "boolean", "description": "完成状态，新建恒为 false" }
+        },
+        "required": ["ok", "id", "date", "title", "done"]
+      }
+    },
+    "list_todos": {
+      "description": "查询「日迹」待办，可按日期、日期区间、完成状态与关键词筛选；未传筛选条件时默认返回今天起 7 天内及逾期未完成的待办。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "查询单日，支持 YYYY-MM-DD、今天、明天、后天、大后天；不能与 startDate / endDate 同时使用"
+          },
+          "startDate": {
+            "type": "string",
+            "description": "区间起始日期（含），格式同 date"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "区间结束日期（含），格式同 date"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["all", "pending", "done"],
+            "description": "完成状态筛选，缺省为 pending"
+          },
+          "keyword": {
+            "type": "string",
+            "description": "标题或备注关键词，不区分大小写"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "number", "description": "匹配到的待办数量" },
+          "items": {
+            "type": "array",
+            "description": "待办列表，按日期、创建时间、标题排序",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "description": "待办 id" },
+                "date": { "type": "string", "description": "所属日期 YYYY-MM-DD" },
+                "title": { "type": "string", "description": "待办标题" },
+                "done": { "type": "boolean", "description": "是否已完成" },
+                "note": { "type": "string", "description": "备注（如有）" },
+                "emoji": { "type": "string", "description": "Emoji（如有）" },
+                "color": { "type": "string", "description": "颜色（如有）" }
+              },
+              "required": ["id", "date", "title", "done"]
+            }
+          }
+        },
+        "required": ["count", "items"]
+      }
+    },
+    "complete_todo": {
+      "description": "按 id 或标题标记「日迹」待办为已完成 / 未完成，可用 date 精确限定日期。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "待办 id，与 title 至少提供一个"
+          },
+          "title": {
+            "type": "string",
+            "description": "待办标题（精确或模糊匹配），与 id 至少提供一个"
+          },
+          "date": {
+            "type": "string",
+            "description": "待办所属日期，格式同 date，可选"
+          },
+          "done": {
+            "type": "boolean",
+            "description": "目标完成状态，缺省为 true"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean", "description": "是否更新成功" },
+          "id": { "type": "string", "description": "待办 id" },
+          "date": { "type": "string", "description": "待办所属日期 YYYY-MM-DD" },
+          "title": { "type": "string", "description": "待办标题" },
+          "done": { "type": "boolean", "description": "更新后的完成状态" }
+        },
+        "required": ["ok", "id", "date", "title", "done"]
+      }
+    },
+    "delete_todo": {
+      "description": "按待办 id（及可选日期）删除「日迹」中的一条待办。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "要删除的待办 id，必填（可先用 list_todos 查询）"
+          },
+          "date": {
+            "type": "string",
+            "description": "待办所属日期，格式同 date，可选"
+          }
+        },
+        "required": ["id"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean", "description": "是否删除成功" },
+          "id": { "type": "string", "description": "被删除的待办 id" },
+          "date": { "type": "string", "description": "被删除待办所属日期 YYYY-MM-DD" }
+        },
+        "required": ["ok", "id", "date"]
+      }
+    },
+    "add_countdown": {
+      "description": "在「日迹」创建倒数日 / 纪念日，支持每年公历循环与每年农历循环。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "倒数日标题，必填，最多 60 字"
+          },
+          "targetDate": {
+            "type": "string",
+            "description": "目标日期，格式同 date；yearly-lunar 时可省略（按农历月日自动换算）"
+          },
+          "repeatType": {
+            "type": "string",
+            "enum": ["none", "monthly", "yearly-solar", "yearly-lunar"],
+            "description": "重复类型，缺省为 none；非 yearly-lunar 时必须提供 targetDate"
+          },
+          "lunarMonth": {
+            "type": "number",
+            "description": "农历月（1–12），repeatType 为 yearly-lunar 时必填"
+          },
+          "lunarDay": {
+            "type": "number",
+            "description": "农历日（1–30），repeatType 为 yearly-lunar 时必填"
+          },
+          "emoji": {
+            "type": "string",
+            "description": "可选 Emoji 图标"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "是否置顶，缺省为 false"
+          }
+        },
+        "required": ["title"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean", "description": "是否创建成功" },
+          "id": { "type": "string", "description": "倒数日 id" },
+          "title": { "type": "string", "description": "倒数日标题" },
+          "targetDate": { "type": "string", "description": "换算后的目标日期 YYYY-MM-DD" },
+          "repeatType": { "type": "string", "description": "重复类型" },
+          "daysLeft": { "type": "number", "description": "距目标日期的天数" }
+        },
+        "required": ["ok", "id", "title", "targetDate", "repeatType", "daysLeft"]
+      }
+    }
+  }
 }

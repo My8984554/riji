@@ -141,7 +141,9 @@ function createWebFallbackAdapter(): PlatformAdapter {
       getMode: () => 'detach',
       onDetach: () => () => {},
       showMain: () => {},
-      restoreSize: null
+      restoreSize: null,
+      setSubInput: () => {},
+      removeSubInput: () => {}
     },
     lifecycle: {
       onEnter: (cb) => {
@@ -151,7 +153,8 @@ function createWebFallbackAdapter(): PlatformAdapter {
           enterListeners.delete(cb)
         }
       },
-      onOut: () => () => {}
+      onOut: () => () => {},
+      onMainPush: () => () => {}
     },
     theme: {
       isDark: () => window.matchMedia?.('(prefers-color-scheme: dark)').matches || false,
@@ -208,7 +211,9 @@ export function createDesktopAdapter(): PlatformAdapter {
       getMode: () => 'detach',
       onDetach: () => () => {},
       showMain: () => bridge.showMain(),
-      restoreSize: () => bridge.restoreWindowSize()
+      restoreSize: () => bridge.restoreWindowSize(),
+      setSubInput: () => {},
+      removeSubInput: () => {}
     },
     lifecycle: {
       onEnter: (cb) => {
@@ -218,7 +223,8 @@ export function createDesktopAdapter(): PlatformAdapter {
         setTimeout(() => cb({ code: 'calendar', type: 'text', payload: '日迹', from: 'main' }), 0)
         return unsub
       },
-      onOut: () => () => {}
+      onOut: () => () => {},
+      onMainPush: () => () => {}
     },
     theme: {
       isDark: () => window.matchMedia?.('(prefers-color-scheme: dark)').matches || false,

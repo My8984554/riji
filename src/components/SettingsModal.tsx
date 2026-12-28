@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Download, Plus, TriangleAlert, Upload, Volume2, X } from 'lucide-react'
+import { Check, CheckCircle2, Download, Plus, TriangleAlert, Upload, Volume2, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { platform } from '../platform/index'
 import * as db from '../services/db'
+import { RIJI_MCP_TOOL_LIST } from '../services/mcpTools'
 import { playGentleChime } from '../services/sound'
 import { getTodayKey } from '../utils/date'
 import type {
+  AccentTheme,
+  AmbientSoundKind,
   BackupImportMode,
   BackupPayload,
   BackupSummary
@@ -34,6 +37,24 @@ const INPUT_BASE =
   'w-full rounded-lg border border-line-strong bg-surface text-[12.5px] text-ink transition-[border-color,box-shadow] placeholder:text-faint hover:border-faint focus:border-accent focus:ring-[3px] focus:ring-accent-soft focus:outline-none'
 const ICON_BTN =
   'inline-flex size-[30px] shrink-0 items-center justify-center rounded-lg border border-transparent text-muted transition-colors hover:bg-hover hover:text-ink'
+
+const ACCENT_OPTIONS: ReadonlyArray<{
+  id: AccentTheme
+  label: string
+  hex: string
+}> = [
+  { id: 'blue', label: '克莱因蓝', hex: '#4772FA' },
+  { id: 'emerald', label: '翡翠森绿', hex: '#189A6B' },
+  { id: 'coral', label: '珊瑚落日', hex: '#E85D4A' },
+  { id: 'slate', label: '极简石墨', hex: '#3B4252' }
+]
+
+const AMBIENT_OPTIONS: ReadonlyArray<{ id: AmbientSoundKind; label: string }> = [
+  { id: 'off', label: '关闭' },
+  { id: 'rain', label: '柔雨声' },
+  { id: 'pink', label: '粉红噪音' },
+  { id: 'breeze', label: '微风' }
+]
 
 interface DurationFieldProps {
   label: string
@@ -267,14 +288,100 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
             <h2 className="m-0 text-[15px] font-semibold text-ink" id="settings-title">
               设置
             </h2>
-            <p className="mt-0.5 mb-0 text-[11.5px] text-muted">偏好、专注标签与 JSON 备份</p>
+            <p className="mt-0.5 mb-0 text-[11.5px] text-muted">外观主题、专注偏好、标签与 JSON 备份</p>
           </div>
-          <button type="button" className={ICON_BTN} aria-label="关闭设置" title="关闭" onClick={onClose}>
-            <X size={18} strokeWidth={1.9} />
+          <button type="button" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border-none bg-black/[0.045] p-0 text-muted outline-none transition-colors hover:bg-black/[0.1] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-white/[0.07] dark:hover:bg-white/[0.14]" aria-label="关闭设置" title="关闭 (Esc)" onClick={onClose}>
+            <X size={15} strokeWidth={2.1} />
           </button>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-[18px] py-4">
+          <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3.5">
+            <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">外观与专注氛围</h3>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-[11.5px] font-semibold tracking-[0.02em] text-muted">主题强调色</span>
+              <div
+                className="grid grid-cols-4 gap-2 max-[640px]:grid-cols-2"
+                role="radiogroup"
+                aria-label="主题强调色"
+              >
+                {ACCENT_OPTIONS.map((opt) => {
+                  const active = settings.accentTheme === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-pressed={active}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                        active
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-line bg-surface hover:border-line-strong hover:bg-hover'
+                      }`}
+                      title={`${opt.label} ${opt.hex}`}
+                      onClick={() => {
+                        updateSettings({ accentTheme: opt.id })
+                        pushToast(`已切换主题：${opt.label}`, 'success')
+                      }}
+                    >
+                      <span
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.28)]"
+                        style={{ backgroundColor: opt.hex }}
+                        aria-hidden="true"
+                      >
+                        {active && <Check size={12} strokeWidth={2.8} className="text-white" />}
+                      </span>
+                      <span
+                        className={`min-w-0 truncate text-[12px] ${
+                          active ? 'font-semibold text-accent' : 'font-medium text-ink'
+                        }`}
+                      >
+                        {opt.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-[11.5px] font-semibold tracking-[0.02em] text-muted">
+                默认专注白噪音
+              </span>
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="radiogroup"
+                aria-label="默认专注白噪音"
+              >
+                {AMBIENT_OPTIONS.map((opt) => {
+                  const active = settings.ambientSound === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-pressed={active}
+                      className={`inline-flex h-7 items-center rounded-full border px-3 text-[11.5px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                        active
+                          ? 'border-accent bg-accent-soft text-accent'
+                          : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-hover'
+                      }`}
+                      onClick={() => updateSettings({ ambientSound: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="m-0 text-[11.5px] leading-[1.6] text-muted">
+                由 Web Audio 离线合成，在专注计时运行期间自动播放，暂停或结束自动停止。
+              </p>
+            </div>
+          </section>
+
           <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">
             <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">番茄钟时长</h3>
             <div className="grid grid-cols-3 gap-2.5 max-[640px]:grid-cols-1">
@@ -317,8 +424,8 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
             </div>
 
             <ToggleRow
-              label="启动计时自动弹出迷你悬浮"
-              description="在 uTools 中开始番茄或倒计时时自动弹出置顶悬浮胶囊，避免隐藏主窗后计时被回收"
+              label="隐藏主窗时自动弹出迷你悬浮条"
+              description="切到后台或按 Esc 隐藏主窗时自动浮出角落胶囊，持续保活番茄与倒计时"
               badge={autoFloatBadge}
               checked={settings.pomodoro.autoFloat}
               onChange={(checked) => updatePomodoro({ autoFloat: checked })}
@@ -364,6 +471,32 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                 <span>添加标签</span>
               </button>
             </div>
+          </section>
+
+          <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">
+                AI / MCP 集成
+              </h3>
+              <span className="inline-flex h-[18px] items-center rounded-full bg-accent-soft px-[7px] text-[10.5px] font-semibold whitespace-nowrap text-accent">
+                {RIJI_MCP_TOOL_LIST.length} 个工具
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {RIJI_MCP_TOOL_LIST.map((tool) => (
+                <span
+                  key={tool.name}
+                  title={tool.desc}
+                  className="inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-hover"
+                >
+                  <span>{tool.label}</span>
+                  <code className="font-mono text-[10px] text-muted">{tool.name}</code>
+                </span>
+              ))}
+            </div>
+            <p className="m-0 text-[11.5px] leading-[1.6] text-muted">
+              uTools 设置 → AI 设置 → MCP 服务 开启后，外部大模型可直接管理日迹待办与倒数日
+            </p>
           </section>
 
           <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">

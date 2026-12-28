@@ -7,8 +7,9 @@ import type {
   PlatformAdapter
 } from '../types/riji'
 
-const FLOAT_WIDTH = 284
-const FLOAT_HEIGHT = 56
+const FLOAT_WIDTH = 256
+const FLOAT_HEIGHT = 52
+const FLOAT_EDGE_MARGIN = 18
 
 interface FloatBounds {
   x: number
@@ -23,6 +24,8 @@ export function createUtoolsAdapter(): PlatformAdapter {
   let floatReady = false
   let pendingSnapshot: FloatSnapshot | null = null
   let currentFloatToken: string | null = null
+  let lastSavedBounds: FloatBounds | null = null
+  let lastBoundsSavedAt = 0
 
   function isFloatAlive(): boolean {
     try {
@@ -46,18 +49,58 @@ export function createUtoolsAdapter(): PlatformAdapter {
   }
 
   function computeInitialFloatPosition(): FloatBounds {
-    const saved = readFloatBounds()
-    if (saved) return saved
-    try {
-      const display = utools.getDisplayNearestPoint(utools.getCursorScreenPoint()) || utools.getPrimaryDisplay()
-      const area = display?.workArea || { x: 0, y: 0, width: 1280, height: 800 }
-      return {
-        x: Math.round(area.x + area.width - FLOAT_WIDTH - 24),
-        y: Math.round(area.y + 24)
+    const fallback = (): FloatBounds => {
+      try {
+        const display =
+          utools.getDisplayNearestPoint(utools.getCursorScreenPoint()) || utools.getPrimaryDisplay()
+        const area = display?.workArea || { x: 0, y: 0, width: 1280, height: 800 }
+        return {
+          x: Math.round(area.x + area.width - FLOAT_WIDTH - FLOAT_EDGE_MARGIN),
+          y: Math.round(area.y + FLOAT_EDGE_MARGIN)
+        }
+      } catch {
+        return { x: 960, y: 36 }
       }
-    } catch {
-      return { x: 960, y: 36 }
     }
+
+    const saved = readFloatBounds()
+    if (saved && isBoundsOnSomeDisplay(saved)) return saved
+    return fallback()
+  }
+
+  function isBoundsOnSomeDisplay(bounds: FloatBounds): boolean {
+    try {
+      const displays = utools.getAllDisplays?.()
+      if (!Array.isArray(displays) || displays.length === 0) return true
+      return displays.some((display) => {
+        const area = display?.workArea
+        if (!area) return false
+        return (
+          bounds.x >= area.x &&
+          bounds.y >= area.y &&
+          bounds.x + FLOAT_WIDTH <= area.x + area.width &&
+          bounds.y + FLOAT_HEIGHT <= area.y + area.height
+        )
+      })
+    } catch {
+      return true
+    }
+  }
+
+  function saveCurrentFloatBounds(force = false): void {
+    if (!isFloatAlive() || !floatWin) return
+    try {
+      const [rawX, rawY] = floatWin.getPosition()
+      const x = Math.round(rawX)
+      const y = Math.round(rawY)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      if (lastSavedBounds && lastSavedBounds.x === x && lastSavedBounds.y === y) return
+      const now = Date.now()
+      if (!force && now - lastBoundsSavedAt < 800) return
+      lastSavedBounds = { x, y }
+      lastBoundsSavedAt = now
+      services?.writeLocalJson?.('float-bounds.json', { x, y })
+    } catch {}
   }
 
   function openFloat(snapshot: FloatSnapshot): boolean {
@@ -80,6 +123,7 @@ export function createUtoolsAdapter(): PlatformAdapter {
     services?.writeLocalJson?.('float-control.json', { floatToken: token, updatedAt: Date.now() })
 
     const pos = computeInitialFloatPosition()
+    lastSavedBounds = { x: pos.x, y: pos.y }
     floatReady = false
 
     const win = utools.createBrowserWindow(
@@ -130,6 +174,7 @@ export function createUtoolsAdapter(): PlatformAdapter {
 
   function syncFloat(snapshot: FloatSnapshot): void {
     pendingSnapshot = snapshot
+    saveCurrentFloatBounds()
     if (!isFloatAlive() || !floatReady || !floatWin) return
     try {
       floatWin.webContents.send('riji:timer-state', snapshot)
@@ -145,10 +190,7 @@ export function createUtoolsAdapter(): PlatformAdapter {
 
   function closeFloat(): void {
     if (!isFloatAlive() || !floatWin) return
-    try {
-      const [x, y] = floatWin.getPosition()
-      services?.writeLocalJson?.('float-bounds.json', { x, y })
-    } catch {}
+    saveCurrentFloatBounds(true)
     try {
       floatWin.close()
     } catch {}
@@ -234,7 +276,13 @@ export function createUtoolsAdapter(): PlatformAdapter {
           utools.showMainWindow()
         }
       },
-      restoreSize: null
+      restoreSize: null,
+      setSubInput: (onChange, placeholder = '搜索待办 / 倒数日，或输入日期直达…', isFocus = false) => {
+        utools.setSubInput(({ text }) => onChange(text), placeholder, isFocus)
+      },
+      removeSubInput: () => {
+        utools.removeSubInput()
+      }
     },
     lifecycle: {
       onEnter: (cb) => {
@@ -244,6 +292,15 @@ export function createUtoolsAdapter(): PlatformAdapter {
       onOut: (cb) => {
         // Per custom-window.md: never close active custom float window in onPluginOut
         utools.onPluginOut((isKill) => cb(isKill))
+        return () => {}
+      },
+      onMainPush: (cb, onSelect) => {
+        if (typeof utools.onMainPush === 'function') {
+          utools.onMainPush(
+            (action) => cb(action),
+            (action) => (onSelect ? onSelect(action) : true)
+          )
+        }
         return () => {}
       }
     },

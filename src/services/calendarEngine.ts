@@ -1,10 +1,11 @@
-import { Solar, HolidayUtil } from 'lunar-javascript'
+import { Lunar, Solar, HolidayUtil } from 'lunar-javascript'
 import { diffDays, formatDateKey, getTodayKey, pad2 } from '../utils/date'
 import type {
   CalendarCell,
   DayDetailMeta,
   HolidayBadge,
-  LunarTextKind
+  LunarTextKind,
+  NextHolidayInfo
 } from '../types/riji'
 
 const WEEKDAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
@@ -115,6 +116,9 @@ export function getDayDetailMeta(dateKey: string, todayKey: string = getTodayKey
   if (offsetFromToday > 0) offsetLabel = `${offsetFromToday} 天后`
   else if (offsetFromToday < 0) offsetLabel = `${Math.abs(offsetFromToday)} 天前`
 
+  const yi = (info.lunar.getDayYi() || []).map((s) => String(s).trim()).filter(Boolean)
+  const ji = (info.lunar.getDayJi() || []).map((s) => String(s).trim()).filter(Boolean)
+
   return {
     dateKey,
     solarLabel: `${year}年${month}月${day}日`,
@@ -127,6 +131,59 @@ export function getDayDetailMeta(dateKey: string, todayKey: string = getTodayKey
     holidayBadge: info.holidayBadge,
     holidayName: info.holidayName,
     offsetFromToday,
-    offsetLabel
+    offsetLabel,
+    yi,
+    ji
   }
+}
+
+export function resolveLunarToSolarDateKey(
+  lunarYear: number,
+  lunarMonth: number,
+  lunarDay: number
+): string | null {
+  if (!lunarYear || !lunarMonth || !lunarDay) return null
+  const attempt = (day: number): string | null => {
+    try {
+      const solar = Lunar.fromYmd(lunarYear, lunarMonth, day).getSolar()
+      return `${solar.getYear()}-${pad2(solar.getMonth())}-${pad2(solar.getDay())}`
+    } catch {
+      return null
+    }
+  }
+  const direct = attempt(lunarDay)
+  if (direct) return direct
+  return lunarDay > 29 ? attempt(29) : null
+}
+
+export function getNextLegalHoliday(todayKey: string = getTodayKey()): NextHolidayInfo | null {
+  const [y, m, d] = todayKey.split('-').map(Number)
+  const base = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0)
+
+  const todayHoliday = HolidayUtil.getHoliday(y, m, d)
+  if (todayHoliday && !todayHoliday.isWork()) {
+    return {
+      name: todayHoliday.getName(),
+      dateKey: todayKey,
+      daysLeft: 0,
+      isOngoing: true
+    }
+  }
+
+  for (let offset = 1; offset <= 366; offset++) {
+    const cur = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12, 0, 0, 0)
+    const cy = cur.getFullYear()
+    const cm = cur.getMonth() + 1
+    const cd = cur.getDate()
+    const h = HolidayUtil.getHoliday(cy, cm, cd)
+    if (h && !h.isWork()) {
+      return {
+        name: h.getName(),
+        dateKey: formatDateKey(cur),
+        daysLeft: offset,
+        isOngoing: false
+      }
+    }
+  }
+  return null
 }

@@ -1,4 +1,5 @@
-import type { CountdownDay, CountdownMeta, IntervalSummary } from '../types/riji'
+import { Lunar, Solar } from 'lunar-javascript'
+import type { CountdownDay, CountdownMeta, CountdownRepeat, IntervalSummary } from '../types/riji'
 
 export function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -75,14 +76,80 @@ function resolveYearlyDate(origYear: number, origMonth: number, origDay: number,
   return `${targetYear}-${pad2(origMonth)}-${pad2(safeDay)}`
 }
 
-type CountdownLike = Pick<CountdownDay, 'targetDate'> & Partial<Pick<CountdownDay, 'repeatYearly'>>
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0, 12, 0, 0, 0).getDate()
+}
+
+function resolveMonthlyDate(origDay: number, todayKey: string): string {
+  let [year, month] = todayKey.split('-').map(Number)
+  if (!year || !month) return todayKey
+  let safeDay = Math.min(origDay, daysInMonth(year, month))
+  let candidate = `${year}-${pad2(month)}-${pad2(safeDay)}`
+  if (candidate < todayKey) {
+    month += 1
+    if (month > 12) {
+      month = 1
+      year += 1
+    }
+    safeDay = Math.min(origDay, daysInMonth(year, month))
+    candidate = `${year}-${pad2(month)}-${pad2(safeDay)}`
+  }
+  return candidate
+}
+
+function resolveLunarToSolarKey(lunarYear: number, lunarMonth: number, lunarDay: number): string | null {
+  if (!lunarYear || !lunarMonth || !lunarDay) return null
+  const attempt = (day: number): string | null => {
+    try {
+      const solar = Lunar.fromYmd(lunarYear, lunarMonth, day).getSolar()
+      return `${solar.getYear()}-${pad2(solar.getMonth())}-${pad2(solar.getDay())}`
+    } catch {
+      return null
+    }
+  }
+  const direct = attempt(lunarDay)
+  if (direct) return direct
+  return lunarDay > 29 ? attempt(29) : null
+}
+
+function resolveLunarFields(
+  item: CountdownLike,
+  origYear: number,
+  origMonth: number,
+  origDay: number
+): { month: number; day: number } | null {
+  if (item.lunarMonth && item.lunarDay) {
+    return { month: item.lunarMonth, day: item.lunarDay }
+  }
+  if (!origYear || !origMonth || !origDay) return null
+  try {
+    const lunar = Solar.fromYmd(origYear, origMonth, origDay).getLunar()
+    const month = Math.abs(lunar.getMonth())
+    const day = lunar.getDay()
+    if (!month || !day) return null
+    return { month, day }
+  } catch {
+    return null
+  }
+}
+
+type CountdownLike = Pick<CountdownDay, 'targetDate'> &
+  Partial<Pick<CountdownDay, 'repeatYearly' | 'repeatType' | 'lunarMonth' | 'lunarDay'>>
+
+function resolveRepeatType(item: CountdownLike): CountdownRepeat {
+  if (item.repeatType) return item.repeatType
+  return item.repeatYearly ? 'yearly-solar' : 'none'
+}
 
 export function computeCountdownMeta(item: CountdownLike, todayKey: string = getTodayKey()): CountdownMeta {
   const [origYear, origMonth, origDay] = String(item.targetDate || todayKey).split('-').map(Number)
   let effectiveDate: string = item.targetDate || todayKey
   let anniversaryYear: number | null = null
+  const repeatType = resolveRepeatType(item)
 
-  if (item.repeatYearly && origYear && origMonth && origDay) {
+  if (repeatType === 'monthly' && origDay) {
+    effectiveDate = resolveMonthlyDate(origDay, todayKey)
+  } else if (repeatType === 'yearly-solar' && origYear && origMonth && origDay) {
     const todayYear = Number(todayKey.slice(0, 4))
     let candidate = resolveYearlyDate(origYear, origMonth, origDay, todayYear)
     if (candidate < todayKey) {
@@ -92,6 +159,29 @@ export function computeCountdownMeta(item: CountdownLike, todayKey: string = get
     const effYear = Number(effectiveDate.slice(0, 4))
     if (effYear > origYear) {
       anniversaryYear = effYear - origYear
+    }
+  } else if (repeatType === 'yearly-lunar') {
+    const fields = resolveLunarFields(item, origYear, origMonth, origDay)
+    if (fields) {
+      const todayYear = Number(todayKey.slice(0, 4))
+      let candidate: string | null = null
+      let lastResolved: string | null = null
+      for (const lunarYear of [todayYear - 1, todayYear, todayYear + 1]) {
+        const resolved = resolveLunarToSolarKey(lunarYear, fields.month, fields.day)
+        if (!resolved) continue
+        lastResolved = resolved
+        if (resolved >= todayKey) {
+          candidate = resolved
+          break
+        }
+      }
+      if (candidate || lastResolved) {
+        effectiveDate = (candidate || lastResolved) as string
+        const effYear = Number(effectiveDate.slice(0, 4))
+        if (origYear && effYear > origYear) {
+          anniversaryYear = effYear - origYear
+        }
+      }
     }
   }
 
@@ -120,14 +210,31 @@ export function doesCountdownHitDate(
   dateKey: string
 ): boolean {
   if (!item?.targetDate || !dateKey) return false
-  if (!item.repeatYearly) {
+  const repeatType = resolveRepeatType(item)
+  if (repeatType === 'none') {
     return item.targetDate === dateKey
   }
   const [origYear, origMonth, origDay] = item.targetDate.split('-').map(Number)
   const [y, m, d] = dateKey.split('-').map(Number)
   if (!origYear || !y || y < origYear) return false
-  const resolved = resolveYearlyDate(origYear, origMonth, origDay, y)
-  return resolved === `${y}-${pad2(m)}-${pad2(d)}`
+  if (repeatType === 'monthly') {
+    if (!origDay || dateKey < item.targetDate) return false
+    const safeDay = Math.min(origDay, daysInMonth(y, m))
+    return `${y}-${pad2(m)}-${pad2(safeDay)}` === dateKey
+  }
+  if (repeatType === 'yearly-solar') {
+    const resolved = resolveYearlyDate(origYear, origMonth, origDay, y)
+    return resolved === `${y}-${pad2(m)}-${pad2(d)}`
+  }
+  if (repeatType === 'yearly-lunar') {
+    const fields = resolveLunarFields(item, origYear, origMonth, origDay)
+    if (!fields) return false
+    for (const lunarYear of [y - 1, y, y + 1]) {
+      if (resolveLunarToSolarKey(lunarYear, fields.month, fields.day) === dateKey) return true
+    }
+    return false
+  }
+  return false
 }
 
 export function createId(prefix: string = 'id'): string {

@@ -1,3 +1,5 @@
+import { formatDateKey, getTodayKey, pad2, parseDateKey } from './date'
+
 export interface ParsedPomodoroCommand {
   durationMin: number
   tag: string | null
@@ -5,6 +7,11 @@ export interface ParsedPomodoroCommand {
 
 export interface ParsedTimerCommand {
   durationSec: number
+  title: string
+}
+
+export interface ParsedTodoCommand {
+  dateKey: string
   title: string
 }
 
@@ -47,4 +54,82 @@ export function parseTimerCommand(input: unknown): ParsedTimerCommand | null {
   const customTitle = match[3] ? match[3].trim().slice(0, 40) : ''
   const title = customTitle || `${amount}${unitLabel}倒计时`
   return { durationSec, title }
+}
+
+const WEEKDAY_CHAR_MAP: Record<string, number> = {
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  日: 7,
+  天: 7
+}
+
+function addDays(baseKey: string, delta: number): string {
+  const d = parseDateKey(baseKey)
+  d.setDate(d.getDate() + delta)
+  return formatDateKey(d)
+}
+
+export function parseTodoCommand(input: unknown, todayKey: string = getTodayKey()): ParsedTodoCommand | null {
+  if (typeof input !== 'string') return null
+  const trimmed = input.trim()
+  const prefixMatch = trimmed.match(/^(?:待办|记事|todo)\s+(.+)$/i)
+  if (!prefixMatch) return null
+
+  let rest = prefixMatch[1].trim()
+  if (!rest) return null
+  let dateKey = todayKey
+
+  // 1. YYYY-MM-DD or YYYY/M/D
+  const isoMatch = rest.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s+(.+)$/)
+  if (isoMatch) {
+    dateKey = `${isoMatch[1]}-${pad2(Number(isoMatch[2]))}-${pad2(Number(isoMatch[3]))}`
+    rest = isoMatch[4].trim()
+  } else {
+    // 2. M月D日 / M月D号
+    const mdMatch = rest.match(/^(\d{1,2})月(\d{1,2})[日号]?\s+(.+)$/)
+    if (mdMatch) {
+      const y = Number(todayKey.slice(0, 4))
+      const m = Number(mdMatch[1])
+      const d = Number(mdMatch[2])
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        let candidate = `${y}-${pad2(m)}-${pad2(d)}`
+        if (candidate < todayKey) candidate = `${y + 1}-${pad2(m)}-${pad2(d)}`
+        dateKey = candidate
+        rest = mdMatch[3].trim()
+      }
+    } else {
+      // 3. 今天 / 明天 / 后天 / 大后天
+      const relMatch = rest.match(/^(今天|明天|后天|大后天)\s+(.+)$/)
+      if (relMatch) {
+        const deltaMap: Record<string, number> = { 今天: 0, 明天: 1, 后天: 2, 大后天: 3 }
+        dateKey = addDays(todayKey, deltaMap[relMatch[1]] ?? 0)
+        rest = relMatch[2].trim()
+      } else {
+        // 4. 周一..周日 / 下周一..下周日
+        const wkMatch = rest.match(/^(下)?(?:周|星期)([一二三四五六日天])\s+(.+)$/)
+        if (wkMatch) {
+          const isNextWeek = Boolean(wkMatch[1])
+          const targetIsoDow = WEEKDAY_CHAR_MAP[wkMatch[2]]
+          const todayDate = parseDateKey(todayKey)
+          const todayIsoDow = todayDate.getDay() === 0 ? 7 : todayDate.getDay()
+          let delta = targetIsoDow - todayIsoDow
+          if (isNextWeek) {
+            delta += 7
+          } else if (delta < 0) {
+            delta += 7
+          }
+          dateKey = addDays(todayKey, delta)
+          rest = wkMatch[3].trim()
+        }
+      }
+    }
+  }
+
+  const title = rest.slice(0, 60).trim()
+  if (!title) return null
+  return { dateKey, title }
 }

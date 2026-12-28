@@ -1,7 +1,29 @@
 {
   "name": "riji",
   "version": "1.0.0",
-  "description": "日迹 — 高颜值万年历、日期标记、专注番茄钟与倒计时工具（uTools 插件）",
+  "description": "日迹 · Riji — 高颜值 uTools 时间与专注伴侣：万年历黄历、待办清单、番茄钟白噪音、多任务倒计时、农历/发薪倒数日，原生支持 AI MCP 协议",
+  "keywords": [
+    "utools",
+    "utools-plugin",
+    "calendar",
+    "lunar",
+    "almanac",
+    "todo",
+    "pomodoro",
+    "white-noise",
+    "countdown",
+    "timer",
+    "mcp",
+    "ai-agent",
+    "react",
+    "typescript",
+    "tailwindcss"
+  ],
+  "homepage": "https://github.com/My8984554/riji",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/My8984554/riji.git"
+  },
   "license": "MIT",
   "scripts": {
     "dev": "vite",

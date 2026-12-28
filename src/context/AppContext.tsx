@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { platform } from '../platform/index'
 import * as db from '../services/db'
-import { playGentleChime } from '../services/sound'
-import { parsePomodoroCommand, parseTimerCommand } from '../utils/commandParser'
-import { createId, formatDateKey, getMonthKey, getTodayKey } from '../utils/date'
+import { getDayDetailMeta, getNextLegalHoliday } from '../services/calendarEngine'
+import { playGentleChime, setAmbientNoise } from '../services/sound'
+import { registerRijiMcpTools, setMcpRefreshListener } from '../services/mcpTools'
+import { parsePomodoroCommand, parseTimerCommand, parseTodoCommand } from '../utils/commandParser'
+import { computeCountdownMeta, createId, formatDateKey, getMonthKey, getTodayKey } from '../utils/date'
 import type {
   AddShortTimerInput,
   CountdownDay,
@@ -12,6 +14,7 @@ import type {
   FloatSnapshot,
   MainTab,
   MarkDraft,
+  MarkItem,
   MarksByMonth,
   PendingRegexPomo,
   PluginEnterActionPayload,
@@ -19,6 +22,7 @@ import type {
   PomodoroRecord,
   PomodoroState,
   PomodorosByMonth,
+  QuickTodoModalState,
   RijiSettings,
   RuntimeTimersFile,
   SettingsPatch,
@@ -41,8 +45,18 @@ export interface AppContextValue {
   updateSettings: (patch: SettingsPatch) => RijiSettings
   marksByMonth: MarksByMonth
   ensureMonthLoaded: (monthKey: string) => void
+  loadAllMarks: () => void
   addOrUpdateMark: (dateKey: string, mark: MarkDraft) => void
   removeMark: (dateKey: string, markId: string) => void
+  quickTodoState: QuickTodoModalState
+  openQuickTodo: (dateKey?: string, editingMark?: MarkItem | null) => void
+  closeQuickTodo: () => void
+  postponeOverdueTodos: () => number
+  quickCountdownDate: string | null
+  openQuickCountdown: (dateKey: string) => void
+  clearQuickCountdownDate: () => void
+  startPomodoroForTodo: (title: string) => void
+  lastFocusCompletedAt: number
   pomodorosByMonth: PomodorosByMonth
   countdowns: CountdownDay[]
   addOrUpdateCountdown: (item: CountdownDraft) => void
@@ -112,6 +126,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pendingRegexPomo, setPendingRegexPomo] = useState<PendingRegexPomo | null>(null)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [tickNow, setTickNow] = useState<number>(() => Date.now())
+  const [lastFocusCompletedAt, setLastFocusCompletedAt] = useState<number>(0)
+  const [quickTodoState, setQuickTodoState] = useState<QuickTodoModalState>({
+    open: false,
+    dateKey: todayKey,
+    editingMark: null
+  })
+  const [quickCountdownDate, setQuickCountdownDate] = useState<string | null>(null)
 
   const settingsRef = useRef<RijiSettings>(settings)
   settingsRef.current = settings
@@ -121,6 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   shortTimersRef.current = shortTimers
   const settledSessionsRef = useRef<Set<string>>(new Set())
   const floatPrimaryKeyRef = useRef<string>('pomodoro')
+  const regexAutoOpenRef = useRef(false)
 
   const pushToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = createId('toast')
@@ -140,6 +162,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (prev[monthKey] !== undefined) return prev
       return { ...prev, [monthKey]: db.getMonthPomodoros(monthKey) }
     })
+  }, [])
+
+  const loadAllMarks = useCallback(() => {
+    const allMap = db.getAllMarksMap()
+    setMarksByMonth((prev) => ({ ...prev, ...allMap }))
+  }, [])
+
+  const openQuickTodo = useCallback(
+    (dateKey?: string, editingMark: MarkItem | null = null) => {
+      const target = dateKey || selectedDateKey || getTodayKey()
+      ensureMonthLoaded(getMonthKey(target))
+      setQuickTodoState({ open: true, dateKey: target, editingMark })
+    },
+    [ensureMonthLoaded, selectedDateKey]
+  )
+
+  const closeQuickTodo = useCallback(() => {
+    setQuickTodoState((prev) => ({ ...prev, open: false, editingMark: null }))
+  }, [])
+
+  const postponeOverdueTodos = useCallback((): number => {
+    const tk = getTodayKey()
+    const allMap = db.getAllMarksMap()
+    let count = 0
+    for (const dayMap of Object.values(allMap)) {
+      for (const [dateKey, items] of Object.entries(dayMap)) {
+        if (dateKey >= tk) continue
+        const overdue = (items || []).filter((m) => !m.done)
+        for (const mark of overdue) {
+          db.deleteMark(dateKey, mark.id)
+          db.upsertMark(tk, { ...mark, done: false })
+          count += 1
+        }
+      }
+    }
+    if (count > 0) {
+      const nextMap = db.getAllMarksMap()
+      setMarksByMonth((prev) => ({ ...prev, ...nextMap }))
+    }
+    return count
+  }, [])
+
+  const openQuickCountdown = useCallback((dateKey: string) => {
+    setQuickCountdownDate(dateKey)
+    setActiveTab('countdown')
+  }, [])
+
+  const clearQuickCountdownDate = useCallback(() => {
+    setQuickCountdownDate(null)
   }, [])
 
   const refreshAllData = useCallback(() => {
@@ -169,12 +240,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [viewYear, viewMonth])
 
+  // Register uTools MCP tools and refresh in-memory state when external AI mutates
+  useEffect(() => {
+    registerRijiMcpTools()
+    setMcpRefreshListener(() => {
+      refreshAllData()
+      loadAllMarks()
+    })
+    return () => setMcpRefreshListener(null)
+  }, [loadAllMarks, refreshAllData])
+
   const buildFloatSnapshot = useCallback(
     (pomoState: PomodoroState, timersState: ShortTimerItem[], primaryKey?: string): FloatSnapshot => ({
       primaryKey: primaryKey || floatPrimaryKeyRef.current,
       pomodoro: pomoState,
       shortTimers: timersState,
-      soundEnabled: settingsRef.current?.pomodoro?.soundEnabled !== false
+      soundEnabled: settingsRef.current?.pomodoro?.soundEnabled !== false,
+      accentTheme: settingsRef.current?.accentTheme || 'blue'
     }),
     []
   )
@@ -235,6 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
         nextMode = getSuggestedNextBreakMode(dateKey)
         if (!silent) {
+          setLastFocusCompletedAt(Date.now())
           if (curSettings.pomodoro.soundEnabled) playGentleChime()
           platform.notify(
             `番茄专注完成（${durationMin} 分钟 · ${pomoSnapshot.tag || '深度工作'}），已归档至日迹`,
@@ -377,6 +460,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [buildFloatSnapshot, pushToast]
   )
 
+  // 仅在正则快捷指令直达且悬浮窗未展示时才自动弹出；已展示则静默同步
+  const openFloatForRegex = useCallback(
+    (pomoState: PomodoroState, timersState: ShortTimerItem[], primaryKey?: string) => {
+      if (platform.runtime !== 'utools') return
+      if (!settingsRef.current?.pomodoro?.autoFloat) return
+      const snap = buildFloatSnapshot(pomoState, timersState, primaryKey)
+      if (platform.float.isOpen()) {
+        platform.float.sync(snap)
+      } else {
+        platform.float.open(snap)
+      }
+    },
+    [buildFloatSnapshot]
+  )
+
   // Pomodoro actions
   const startPomodoro = useCallback(
     (override: StartPomodoroOverride | null = null) => {
@@ -418,11 +516,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPomodoro(nextPomo)
       persistRuntimeTimers(nextPomo, shortTimersRef.current)
 
-      if (platform.runtime === 'utools' && settingsRef.current?.pomodoro?.autoFloat) {
-        platform.float.open(buildFloatSnapshot(nextPomo, shortTimersRef.current, 'pomodoro'))
+      if (regexAutoOpenRef.current) {
+        openFloatForRegex(nextPomo, shortTimersRef.current, 'pomodoro')
       }
     },
-    [buildFloatSnapshot, persistRuntimeTimers]
+    [openFloatForRegex, persistRuntimeTimers]
   )
 
   const pausePomodoro = useCallback(() => {
@@ -520,12 +618,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setShortTimers(nextTimers)
       persistRuntimeTimers(pomodoroRef.current, nextTimers)
 
-      if (autoStart && platform.runtime === 'utools' && settingsRef.current?.pomodoro?.autoFloat) {
-        platform.float.open(buildFloatSnapshot(pomodoroRef.current, nextTimers, id))
+      if (autoStart && regexAutoOpenRef.current) {
+        openFloatForRegex(pomodoroRef.current, nextTimers, id)
       }
       return item
     },
-    [buildFloatSnapshot, persistRuntimeTimers]
+    [openFloatForRegex, persistRuntimeTimers]
   )
 
   const toggleShortTimer = useCallback(
@@ -680,12 +778,129 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleShortTimer
   ])
 
+  // 隐藏/切离主窗时悄然弹出迷你悬浮胶囊，保活运行中的番茄与倒计时
+  useEffect(() => {
+    return platform.lifecycle.onOut((isKill) => {
+      if (isKill) return
+      if (platform.runtime !== 'utools') return
+      if (!settingsRef.current?.pomodoro?.autoFloat) return
+      const curPomo = pomodoroRef.current
+      const curTimers = shortTimersRef.current
+      if (curPomo.status === 'running' || curTimers.some((t) => t.status === 'running')) {
+        platform.float.open(buildFloatSnapshot(curPomo, curTimers))
+      }
+    })
+  }, [buildFloatSnapshot])
+
+  // Auto-sync Web Audio ambient noise with Pomodoro focus running state
+  useEffect(() => {
+    const shouldPlay =
+      pomodoro.status === 'running' &&
+      pomodoro.mode === 'focus' &&
+      settings.ambientSound !== 'off'
+    setAmbientNoise(shouldPlay ? settings.ambientSound : 'off')
+    return () => {
+      if (!shouldPlay) setAmbientNoise('off')
+    }
+  }, [pomodoro.status, pomodoro.mode, settings.ambientSound])
+
+  useEffect(() => {
+    return () => setAmbientNoise('off')
+  }, [])
+
+  // Register uTools onMainPush dynamic search-box preview
+  useEffect(() => {
+    return platform.lifecycle.onMainPush(
+      () => {
+        const tk = getTodayKey()
+        const mk = getMonthKey(tk)
+        const meta = getDayDetailMeta(tk, tk)
+        const todayTodos = (db.getMonthMarks(mk)[tk] || []).filter((m) => !m.done)
+        const todayPomos = db.getMonthPomodoros(mk)[tk] || []
+        const holiday = getNextLegalHoliday(tk)
+        const pinnedList = db
+          .getCountdowns()
+          .filter((c) => c.pinned)
+          .map((c) => ({ c, m: computeCountdownMeta(c, tk) }))
+          .sort((a, b) => a.m.daysLeft - b.m.daysLeft)
+
+        const results = [
+          {
+            icon: 'logo.png',
+            text: `📅 ${meta.shortSolarLabel} ${meta.weekdayLabel} · ${meta.lunarFullLabel} · 待办 ${todayTodos.length} · 番茄 ${todayPomos.length}`,
+            title: '打开日迹万年历'
+          },
+          {
+            icon: 'logo.png',
+            text: `✅ 待办清单（今日剩余 ${todayTodos.length} 项）`,
+            title: '进入待办清单'
+          }
+        ]
+
+        if (holiday) {
+          results.push({
+            icon: 'logo.png',
+            text: holiday.isOngoing
+              ? `🎉 ${holiday.name}假期进行中`
+              : `🏖️ 距下一个法定假期「${holiday.name}」还有 ${holiday.daysLeft} 天`,
+            title: '查看倒数纪念日'
+          })
+        } else if (pinnedList.length > 0) {
+          const top = pinnedList[0]
+          results.push({
+            icon: 'logo.png',
+            text: `📌 ${top.c.title} · ${top.m.label}`,
+            title: '查看倒数纪念日'
+          })
+        }
+
+        results.push({
+          icon: 'logo.png',
+          text: `🍅 进入番茄专注（默认 ${settingsRef.current.pomodoro.focusMin} 分钟）`,
+          title: '打开番茄专注'
+        })
+        return results
+      },
+      () => true
+    )
+  }, [])
+
   // uTools / desktop entry command routing
   const handlePluginEnter = useCallback(
     (action: PluginEnterActionPayload | null | undefined) => {
       if (!action?.code) return
+      const optText = action.option?.text || ''
       if (action.code === 'calendar') {
-        setActiveTab('calendar')
+        if (optText.startsWith('✅')) {
+          setActiveTab('todo')
+          loadAllMarks()
+        } else if (optText.startsWith('🏖️') || optText.startsWith('🎉') || optText.startsWith('📌')) {
+          setActiveTab('countdown')
+        } else if (optText.startsWith('🍅')) {
+          setActiveTab('pomodoro')
+        } else {
+          setActiveTab('calendar')
+        }
+        return
+      }
+      if (action.code === 'todo') {
+        setActiveTab('todo')
+        loadAllMarks()
+        if (action.type === 'regex' && typeof action.payload === 'string') {
+          const parsed = parseTodoCommand(action.payload)
+          if (parsed) {
+            const mk = getMonthKey(parsed.dateKey)
+            const nextMonthItems = db.upsertMark(parsed.dateKey, {
+              id: createId('mrk'),
+              title: parsed.title,
+              color: db.MARK_COLORS[3].hex,
+              done: false
+            })
+            setMarksByMonth((prev) => ({ ...prev, [mk]: nextMonthItems }))
+            setSelectedDateKey(parsed.dateKey)
+            pushToast(`已添加待办（${parsed.dateKey}）：${parsed.title}`, 'success')
+          }
+        }
         return
       }
       if (action.code === 'countdown') {
@@ -701,7 +916,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (cur.status === 'running' && cur.mode === 'focus') {
               setPendingRegexPomo({ ...parsed, raw: action.payload })
             } else {
-              startPomodoro({ mode: 'focus', durationMin: parsed.durationMin, tag: parsed.tag })
+              regexAutoOpenRef.current = true
+              try {
+                startPomodoro({ mode: 'focus', durationMin: parsed.durationMin, tag: parsed.tag })
+              } finally {
+                regexAutoOpenRef.current = false
+              }
               pushToast(
                 `已启动 ${parsed.durationMin} 分钟番茄专注${parsed.tag ? ` · ${parsed.tag}` : ''}`,
                 'success'
@@ -714,15 +934,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (action.code === 'timer') {
         setActiveTab('timer')
         if (action.type === 'regex' && typeof action.payload === 'string') {
-          const parsed = parseTimerCommand(action.payload)
-          if (parsed) {
+        const parsed = parseTimerCommand(action.payload)
+        if (parsed) {
+          regexAutoOpenRef.current = true
+          try {
             addShortTimer({ durationSec: parsed.durationSec, title: parsed.title, autoStart: true })
-            pushToast(`已启动倒计时：${parsed.title}`, 'success')
+          } finally {
+            regexAutoOpenRef.current = false
           }
+          pushToast(`已启动倒计时：${parsed.title}`, 'success')
+        }
         }
       }
     },
-    [addShortTimer, pushToast, startPomodoro]
+    [addShortTimer, loadAllMarks, pushToast, startPomodoro]
+  )
+
+  const startPomodoroForTodo = useCallback(
+    (title: string) => {
+      const clean = title.trim().slice(0, 24) || '深度工作'
+      setActiveTab('pomodoro')
+      const cur = pomodoroRef.current
+      if (cur.status === 'running' && cur.mode === 'focus') {
+        setPendingRegexPomo({
+          durationMin: settingsRef.current.pomodoro.focusMin,
+          tag: clean,
+          raw: `番茄 ${settingsRef.current.pomodoro.focusMin} ${clean}`
+        })
+        pushToast('当前已有专注进行中，可在顶部确认切换', 'info')
+        return
+      }
+      startPomodoro({
+        mode: 'focus',
+        durationMin: settingsRef.current.pomodoro.focusMin,
+        tag: clean
+      })
+      pushToast(`已为「${clean}」开启番茄专注`, 'success')
+    },
+    [pushToast, startPomodoro]
   )
 
   const confirmReplacePomodoro = useCallback(() => {
@@ -846,8 +1095,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateSettings,
       marksByMonth,
       ensureMonthLoaded,
+      loadAllMarks,
       addOrUpdateMark,
       removeMark,
+      quickTodoState,
+      openQuickTodo,
+      closeQuickTodo,
+      postponeOverdueTodos,
+      quickCountdownDate,
+      openQuickCountdown,
+      clearQuickCountdownDate,
+      startPomodoroForTodo,
+      lastFocusCompletedAt,
       pomodorosByMonth,
       countdowns,
       addOrUpdateCountdown,
@@ -885,8 +1144,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateSettings,
       marksByMonth,
       ensureMonthLoaded,
+      loadAllMarks,
       addOrUpdateMark,
       removeMark,
+      quickTodoState,
+      openQuickTodo,
+      closeQuickTodo,
+      postponeOverdueTodos,
+      quickCountdownDate,
+      openQuickCountdown,
+      clearQuickCountdownDate,
+      startPomodoroForTodo,
+      lastFocusCompletedAt,
       pomodorosByMonth,
       countdowns,
       addOrUpdateCountdown,

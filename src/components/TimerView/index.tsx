@@ -13,7 +13,7 @@ const PRESETS: ReadonlyArray<{ min: number; label: string }> = [
 
 const FIELD_LABEL = 'text-[11px] font-medium tracking-[0.02em] text-muted'
 const INPUT_BASE =
-  'h-10 w-full rounded-xl border border-transparent bg-[#F6F7F9] px-3.5 text-[13px] text-ink transition-colors placeholder:text-faint hover:bg-[#EFF1F4] focus:border-[#4772FA] focus:bg-white focus:outline-none dark:bg-white/[0.05] dark:hover:bg-white/[0.07] dark:focus:bg-white/[0.07]'
+  'h-10 w-full rounded-xl border border-transparent bg-[#F6F7F9] px-3.5 text-[13px] text-ink transition-colors placeholder:text-faint hover:bg-[#EFF1F4] focus:border-accent focus:bg-white focus:outline-none dark:bg-white/[0.05] dark:hover:bg-white/[0.07] dark:focus:bg-white/[0.07]'
 const ICON_BTN =
   'inline-flex size-8 shrink-0 items-center justify-center rounded-full border-none bg-transparent p-0 text-muted transition-colors hover:bg-black/[0.05] hover:text-ink dark:hover:bg-white/[0.08]'
 
@@ -102,7 +102,7 @@ export default function TimerView() {
             <button
               key={preset.min}
               type="button"
-              className="inline-flex h-7 min-w-[46px] items-center justify-center rounded-full border border-black/[0.05] bg-white px-3 font-mono text-[11.5px] font-semibold text-ink tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#4772FA] hover:text-[#4772FA] active:scale-95 dark:border-white/[0.08] dark:bg-white/[0.06] dark:hover:border-[#4772FA]"
+              className="inline-flex h-7 min-w-[46px] items-center justify-center rounded-full border border-black/[0.05] bg-white px-3 font-mono text-[11.5px] font-semibold text-ink tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-accent hover:text-accent active:scale-95 dark:border-white/[0.08] dark:bg-white/[0.06] dark:hover:border-accent"
               title={`一键开始 ${preset.min} 分钟倒计时`}
               onClick={() => startPreset(preset.min)}
             >
@@ -113,7 +113,7 @@ export default function TimerView() {
 
         <button
           type="button"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-none bg-transparent p-0 text-[#4772FA] transition-colors hover:bg-[#4772FA]/10"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-none bg-transparent p-0 text-accent transition-colors hover:bg-accent-soft"
           title="自定义倒计时"
           aria-label="自定义倒计时"
           onClick={() => setCustomOpen(true)}
@@ -134,11 +134,11 @@ export default function TimerView() {
                 rx="18"
                 className="fill-white dark:fill-white/[0.05]"
               />
-              <circle cx="40" cy="43" r="16" className="fill-[#4772FA]/12" />
-              <circle cx="40" cy="43" r="16" className="stroke-[#4772FA]" strokeWidth="2.4" />
+              <circle cx="40" cy="43" r="16" className="fill-accent/12" />
+              <circle cx="40" cy="43" r="16" className="stroke-accent" strokeWidth="2.4" />
               <path
                 d="M40 34v9l6 4"
-                className="stroke-[#4772FA]"
+                className="stroke-accent"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -163,7 +163,7 @@ export default function TimerView() {
                 <button
                   key={preset.min}
                   type="button"
-                  className="inline-flex h-8 min-w-[50px] items-center justify-center rounded-full border-none bg-white px-3 font-mono text-[12px] font-semibold text-[#4772FA] tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:bg-[#4772FA] hover:text-white dark:bg-white/[0.06] dark:hover:bg-[#4772FA]"
+                  className="inline-flex h-8 min-w-[50px] items-center justify-center rounded-full border-none bg-white px-3 font-mono text-[12px] font-semibold text-accent tabular-nums shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors hover:bg-accent hover:text-white dark:bg-white/[0.06] dark:hover:bg-accent"
                   onClick={() => startPreset(preset.min)}
                 >
                   {preset.label}
@@ -185,7 +185,7 @@ export default function TimerView() {
               const statusTone = completed
                 ? 'bg-rest-soft text-rest'
                 : running
-                  ? 'bg-[#4772FA]/10 text-[#4772FA]'
+                  ? 'bg-accent-soft text-accent'
                   : 'bg-[#EEF0F3] text-muted dark:bg-white/[0.07]'
 
               return (
@@ -211,7 +211,7 @@ export default function TimerView() {
 
                   <div
                     className={`py-1 text-center font-mono text-[40px] leading-none font-semibold tracking-[-0.02em] tabular-nums ${
-                      completed ? 'text-rest' : 'text-[#4772FA]'
+                      completed ? 'text-rest' : 'text-accent'
                     }`}
                   >
                     {formatDurationMs(timer.remainingMs)}
@@ -228,7 +228,7 @@ export default function TimerView() {
                     >
                       <span
                         className={`block h-full rounded-full transition-[width] duration-300 ${
-                          completed ? 'bg-rest' : 'bg-[#4772FA]'
+                          completed ? 'bg-rest' : 'bg-accent'
                         }`}
                         style={{ width: `${percent}%` }}
                       />
@@ -246,8 +246,8 @@ export default function TimerView() {
                         completed
                           ? 'bg-rest text-white hover:brightness-95'
                           : running
-                            ? 'bg-[#4772FA]/10 text-[#4772FA] hover:bg-[#4772FA]/15'
-                            : 'bg-[#4772FA] text-white hover:bg-[#3A63E8]'
+                            ? 'bg-accent-soft text-accent hover:bg-accent-soft'
+                            : 'bg-accent text-white hover:bg-accent-hover'
                       }`}
                       title={completed ? '再来一次' : running ? '暂停' : '继续'}
                       onClick={() => toggleShortTimer(timer.id)}
@@ -380,7 +380,7 @@ export default function TimerView() {
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border-none bg-[#4772FA] px-6 text-[12.5px] font-medium text-white shadow-sm transition-colors hover:bg-[#3A63E8]"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border-none bg-accent px-6 text-[12.5px] font-medium text-white shadow-sm transition-colors hover:bg-accent-hover"
                 >
                   <Play size={13} fill="currentColor" />
                   开始倒计时

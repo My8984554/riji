@@ -1,6 +1,8 @@
 import { platform } from '../platform/index'
 import { getMonthKey } from '../utils/date'
 import type {
+  AccentTheme,
+  AmbientSoundKind,
   BackupImportMode,
   BackupImportResult,
   BackupPayload,
@@ -9,6 +11,7 @@ import type {
   MarkDraft,
   MarkItem,
   MarksByDay,
+  MarksByMonth,
   PomodoroRecord,
   PomodorosByDay,
   PomodoroSettings,
@@ -39,6 +42,8 @@ export const DEFAULT_SETTINGS: RijiSettings = {
     autoFloat: true
   },
   tags: ['深度工作', '编码', '阅读', '学习', '复盘'],
+  accentTheme: 'blue',
+  ambientSound: 'off',
   updatedAt: 0
 }
 
@@ -101,6 +106,16 @@ function upsertDoc(
   return platform.db.get(id)
 }
 
+function normalizeAccentTheme(raw: unknown): AccentTheme {
+  if (raw === 'blue' || raw === 'emerald' || raw === 'coral' || raw === 'slate') return raw
+  return DEFAULT_SETTINGS.accentTheme
+}
+
+function normalizeAmbientSound(raw: unknown): AmbientSoundKind {
+  if (raw === 'off' || raw === 'rain' || raw === 'pink' || raw === 'breeze') return raw
+  return DEFAULT_SETTINGS.ambientSound
+}
+
 export function getSettings(): RijiSettings {
   const doc = platform.db.get(DOC_IDS.settings)
   if (!doc) return structuredClone(DEFAULT_SETTINGS)
@@ -108,6 +123,8 @@ export function getSettings(): RijiSettings {
     schemaVersion: 1,
     pomodoro: normalizePomodoro(doc.pomodoro),
     tags: normalizeTags(doc.tags),
+    accentTheme: normalizeAccentTheme(doc.accentTheme),
+    ambientSound: normalizeAmbientSound(doc.ambientSound),
     updatedAt: typeof doc.updatedAt === 'number' ? doc.updatedAt : 0
   }
 }
@@ -119,7 +136,9 @@ export function saveSettings(patch: SettingsPatch): RijiSettings {
           ...DEFAULT_SETTINGS,
           ...(prev as Partial<RijiSettings>),
           pomodoro: normalizePomodoro(prev.pomodoro),
-          tags: normalizeTags(prev.tags)
+          tags: normalizeTags(prev.tags),
+          accentTheme: normalizeAccentTheme(prev.accentTheme),
+          ambientSound: normalizeAmbientSound(prev.ambientSound)
         }
       : structuredClone(DEFAULT_SETTINGS)
 
@@ -130,6 +149,8 @@ export function saveSettings(patch: SettingsPatch): RijiSettings {
         ...(patch.pomodoro || {})
       },
       tags: Array.isArray(patch.tags) ? patch.tags : base.tags,
+      accentTheme: patch.accentTheme ? normalizeAccentTheme(patch.accentTheme) : base.accentTheme,
+      ambientSound: patch.ambientSound ? normalizeAmbientSound(patch.ambientSound) : base.ambientSound,
       updatedAt: Date.now()
     }
   })
@@ -137,6 +158,8 @@ export function saveSettings(patch: SettingsPatch): RijiSettings {
     schemaVersion: 1,
     pomodoro: normalizePomodoro(saved?.pomodoro),
     tags: normalizeTags(saved?.tags),
+    accentTheme: normalizeAccentTheme(saved?.accentTheme),
+    ambientSound: normalizeAmbientSound(saved?.ambientSound),
     updatedAt: typeof saved?.updatedAt === 'number' ? saved.updatedAt : Date.now()
   }
 }
@@ -144,6 +167,17 @@ export function saveSettings(patch: SettingsPatch): RijiSettings {
 export function getMonthMarks(monthKey: string): MarksByDay {
   const doc = platform.db.get(`${DOC_IDS.marksPrefix}${monthKey}`)
   return asMarksByDay(doc?.items)
+}
+
+export function getAllMarksMap(): MarksByMonth {
+  const docs = platform.db.allDocs(DOC_IDS.marksPrefix) || []
+  const map: MarksByMonth = {}
+  for (const doc of docs) {
+    if (!doc?._id?.startsWith(DOC_IDS.marksPrefix)) continue
+    const mk = doc._id.slice(DOC_IDS.marksPrefix.length)
+    map[mk] = asMarksByDay(doc.items)
+  }
+  return map
 }
 
 export function upsertMark(dateKey: string, mark: MarkDraft & { id: string }): MarksByDay {
@@ -242,6 +276,8 @@ export function exportAllBackup(): BackupPayload {
         schemaVersion: 1,
         pomodoro: normalizePomodoro(doc.pomodoro),
         tags: normalizeTags(doc.tags),
+        accentTheme: normalizeAccentTheme(doc.accentTheme),
+        ambientSound: normalizeAmbientSound(doc.ambientSound),
         updatedAt: typeof doc.updatedAt === 'number' ? doc.updatedAt : 0
       }
     } else if (doc._id === DOC_IDS.countdowns) {
@@ -370,12 +406,25 @@ export function importBackupPayload(payload: BackupPayload, mode: BackupImportMo
         schemaVersion: 1,
         pomodoro: normalizePomodoro(settings.pomodoro),
         tags: Array.isArray(settings.tags) && settings.tags.length ? settings.tags : [...DEFAULT_SETTINGS.tags],
+        accentTheme: normalizeAccentTheme(settings.accentTheme),
+        ambientSound: normalizeAmbientSound(settings.ambientSound),
         updatedAt: Date.now()
       }))
     } else {
       const cur = getSettings()
       const mergedTags = Array.from(new Set([...(cur.tags || []), ...(settings.tags || [])]))
-      saveSettings({ pomodoro: { ...cur.pomodoro, ...(settings.pomodoro || {}) }, tags: mergedTags })
+      saveSettings({
+        pomodoro: { ...cur.pomodoro, ...(settings.pomodoro || {}) },
+        tags: mergedTags,
+        accentTheme:
+          settings.accentTheme !== undefined
+            ? normalizeAccentTheme(settings.accentTheme)
+            : cur.accentTheme,
+        ambientSound:
+          settings.ambientSound !== undefined
+            ? normalizeAmbientSound(settings.ambientSound)
+            : cur.ambientSound
+      })
     }
     importedDocs++
   }
