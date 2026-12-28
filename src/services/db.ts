@@ -1,0 +1,425 @@
+import { platform } from '../platform/index'
+import { getMonthKey } from '../utils/date'
+import type {
+  BackupImportMode,
+  BackupImportResult,
+  BackupPayload,
+  BackupValidationResult,
+  CountdownDay,
+  MarkDraft,
+  MarkItem,
+  MarksByDay,
+  PomodoroRecord,
+  PomodorosByDay,
+  PomodoroSettings,
+  RijiSettings,
+  SettingsPatch
+} from '../types/riji'
+
+export const BACKUP_SCHEMA_VERSION = 1
+
+export const MARK_COLORS = [
+  { id: 'coral', label: '珊瑚红', hex: '#E85D4A' },
+  { id: 'amber', label: '琥珀橙', hex: '#E5902C' },
+  { id: 'emerald', label: '翡翠绿', hex: '#1F9D6D' },
+  { id: 'sky', label: '晴空蓝', hex: '#3B82F6' },
+  { id: 'violet', label: '薰衣草', hex: '#8B5CF6' },
+  { id: 'rose', label: '雾玫瑰', hex: '#D95B8A' }
+]
+
+export const QUICK_EMOJIS = ['✅', '🔥', '☕', '🏃', '📚', '💡', '🎉', '💊', '✈️', '🎯']
+
+export const DEFAULT_SETTINGS: RijiSettings = {
+  schemaVersion: 1,
+  pomodoro: {
+    focusMin: 25,
+    shortBreakMin: 5,
+    longBreakMin: 15,
+    soundEnabled: true,
+    autoFloat: true
+  },
+  tags: ['深度工作', '编码', '阅读', '学习', '复盘'],
+  updatedAt: 0
+}
+
+export const DOC_IDS = {
+  settings: 'riji/settings',
+  countdowns: 'riji/countdowns',
+  marksPrefix: 'riji/marks/',
+  pomodorosPrefix: 'riji/pomodoros/'
+} as const
+
+export interface ArchivePomodoroResult {
+  inserted: boolean
+  monthKey?: string
+  items: PomodorosByDay
+}
+
+function normalizePomodoro(raw: unknown): PomodoroSettings {
+  const partial = raw && typeof raw === 'object' ? (raw as Partial<PomodoroSettings>) : {}
+  return { ...DEFAULT_SETTINGS.pomodoro, ...partial }
+}
+
+function normalizeTags(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    const tags = raw.filter((t): t is string => typeof t === 'string')
+    if (tags.length > 0) return tags
+  }
+  return [...DEFAULT_SETTINGS.tags]
+}
+
+function asMarksByDay(raw: unknown): MarksByDay {
+  return raw && typeof raw === 'object' ? (raw as MarksByDay) : {}
+}
+
+function asPomodorosByDay(raw: unknown): PomodorosByDay {
+  return raw && typeof raw === 'object' ? (raw as PomodorosByDay) : {}
+}
+
+function upsertDoc(
+  id: string,
+  mutator: (existing: import('../types/riji').PlatformDbDoc | null) => Record<string, unknown> | null,
+  maxRetries: number = 3
+): import('../types/riji').PlatformDbDoc | null {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const existing = platform.db.get(id)
+    const nextBody = mutator(existing)
+    if (nextBody === null) return existing
+    const doc: import('../types/riji').PlatformDbDoc = {
+      ...nextBody,
+      _id: id,
+      ...(existing?._rev ? { _rev: existing._rev } : {})
+    }
+    const res = platform.db.put(doc)
+    if (res && res.ok) {
+      return { ...doc, _rev: res.rev }
+    }
+    if (!res?.error || res.name !== 'conflict') {
+      return { ...doc }
+    }
+  }
+  return platform.db.get(id)
+}
+
+export function getSettings(): RijiSettings {
+  const doc = platform.db.get(DOC_IDS.settings)
+  if (!doc) return structuredClone(DEFAULT_SETTINGS)
+  return {
+    schemaVersion: 1,
+    pomodoro: normalizePomodoro(doc.pomodoro),
+    tags: normalizeTags(doc.tags),
+    updatedAt: typeof doc.updatedAt === 'number' ? doc.updatedAt : 0
+  }
+}
+
+export function saveSettings(patch: SettingsPatch): RijiSettings {
+  const saved = upsertDoc(DOC_IDS.settings, (prev) => {
+    const base: RijiSettings = prev
+      ? {
+          ...DEFAULT_SETTINGS,
+          ...(prev as Partial<RijiSettings>),
+          pomodoro: normalizePomodoro(prev.pomodoro),
+          tags: normalizeTags(prev.tags)
+        }
+      : structuredClone(DEFAULT_SETTINGS)
+
+    return {
+      schemaVersion: 1,
+      pomodoro: {
+        ...base.pomodoro,
+        ...(patch.pomodoro || {})
+      },
+      tags: Array.isArray(patch.tags) ? patch.tags : base.tags,
+      updatedAt: Date.now()
+    }
+  })
+  return {
+    schemaVersion: 1,
+    pomodoro: normalizePomodoro(saved?.pomodoro),
+    tags: normalizeTags(saved?.tags),
+    updatedAt: typeof saved?.updatedAt === 'number' ? saved.updatedAt : Date.now()
+  }
+}
+
+export function getMonthMarks(monthKey: string): MarksByDay {
+  const doc = platform.db.get(`${DOC_IDS.marksPrefix}${monthKey}`)
+  return asMarksByDay(doc?.items)
+}
+
+export function upsertMark(dateKey: string, mark: MarkDraft & { id: string }): MarksByDay {
+  const monthKey = getMonthKey(dateKey)
+  const docId = `${DOC_IDS.marksPrefix}${monthKey}`
+  const saved = upsertDoc(docId, (prev) => {
+    const items: MarksByDay = { ...asMarksByDay(prev?.items) }
+    const dayList: MarkItem[] = Array.isArray(items[dateKey]) ? [...items[dateKey]] : []
+    const idx = dayList.findIndex((m) => m.id === mark.id)
+    if (idx >= 0) {
+      dayList[idx] = { ...dayList[idx], ...mark, updatedAt: Date.now() }
+    } else {
+      dayList.push({ ...mark, createdAt: mark.createdAt || Date.now(), updatedAt: Date.now() })
+    }
+    items[dateKey] = dayList
+    return { month: monthKey, items, updatedAt: Date.now() }
+  })
+  return asMarksByDay(saved?.items)
+}
+
+export function deleteMark(dateKey: string, markId: string): MarksByDay {
+  const monthKey = getMonthKey(dateKey)
+  const docId = `${DOC_IDS.marksPrefix}${monthKey}`
+  const saved = upsertDoc(docId, (prev) => {
+    const items: MarksByDay = { ...asMarksByDay(prev?.items) }
+    const dayList: MarkItem[] = Array.isArray(items[dateKey])
+      ? items[dateKey].filter((m) => m.id !== markId)
+      : []
+    if (dayList.length === 0) {
+      delete items[dateKey]
+    } else {
+      items[dateKey] = dayList
+    }
+    return { month: monthKey, items, updatedAt: Date.now() }
+  })
+  return asMarksByDay(saved?.items)
+}
+
+export function getMonthPomodoros(monthKey: string): PomodorosByDay {
+  const doc = platform.db.get(`${DOC_IDS.pomodorosPrefix}${monthKey}`)
+  return asPomodorosByDay(doc?.items)
+}
+
+export function archivePomodoro(record: PomodoroRecord): ArchivePomodoroResult {
+  if (!record?.id || !record?.dateKey) return { inserted: false, items: {} }
+  const dateKey = record.dateKey
+  const monthKey = getMonthKey(dateKey)
+  const docId = `${DOC_IDS.pomodorosPrefix}${monthKey}`
+  let inserted = false
+  const saved = upsertDoc(docId, (prev) => {
+    const items: PomodorosByDay = { ...asPomodorosByDay(prev?.items) }
+    const dayList: PomodoroRecord[] = Array.isArray(items[dateKey]) ? [...items[dateKey]] : []
+    if (dayList.some((p) => p.id === record.id)) {
+      inserted = false
+      return null
+    }
+    inserted = true
+    dayList.push({
+      id: record.id,
+      durationMin: Number(record.durationMin) || 25,
+      tag: record.tag || '深度工作',
+      startedAt: record.startedAt || record.completedAt || Date.now(),
+      completedAt: record.completedAt || Date.now()
+    })
+    dayList.sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0))
+    items[dateKey] = dayList
+    return { month: monthKey, items, updatedAt: Date.now() }
+  })
+  return { inserted, monthKey, items: asPomodorosByDay(saved?.items) }
+}
+
+export function getCountdowns(): CountdownDay[] {
+  const doc = platform.db.get(DOC_IDS.countdowns)
+  return Array.isArray(doc?.items) ? (doc.items as CountdownDay[]) : []
+}
+
+export function saveCountdowns(items: CountdownDay[]): CountdownDay[] {
+  const saved = upsertDoc(DOC_IDS.countdowns, () => ({
+    items: Array.isArray(items) ? items : [],
+    updatedAt: Date.now()
+  }))
+  return Array.isArray(saved?.items) ? (saved.items as CountdownDay[]) : []
+}
+
+export function exportAllBackup(): BackupPayload {
+  const allDocs = platform.db.allDocs('riji/') || []
+  const marksByMonth: BackupPayload['data']['marksByMonth'] = {}
+  const pomodorosByMonth: BackupPayload['data']['pomodorosByMonth'] = {}
+  let settings: RijiSettings = getSettings()
+  let countdowns: CountdownDay[] = getCountdowns()
+
+  for (const doc of allDocs) {
+    if (!doc?._id) continue
+    if (doc._id === DOC_IDS.settings) {
+      settings = {
+        schemaVersion: 1,
+        pomodoro: normalizePomodoro(doc.pomodoro),
+        tags: normalizeTags(doc.tags),
+        updatedAt: typeof doc.updatedAt === 'number' ? doc.updatedAt : 0
+      }
+    } else if (doc._id === DOC_IDS.countdowns) {
+      countdowns = Array.isArray(doc.items) ? (doc.items as CountdownDay[]) : []
+    } else if (doc._id.startsWith(DOC_IDS.marksPrefix)) {
+      const m = doc._id.slice(DOC_IDS.marksPrefix.length)
+      if (doc.items && typeof doc.items === 'object' && Object.keys(doc.items as object).length > 0) {
+        marksByMonth[m] = doc.items as Record<string, MarkItem[]>
+      }
+    } else if (doc._id.startsWith(DOC_IDS.pomodorosPrefix)) {
+      const m = doc._id.slice(DOC_IDS.pomodorosPrefix.length)
+      if (doc.items && typeof doc.items === 'object' && Object.keys(doc.items as object).length > 0) {
+        pomodorosByMonth[m] = doc.items as Record<string, PomodoroRecord[]>
+      }
+    }
+  }
+
+  return {
+    app: 'riji',
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    data: {
+      settings,
+      countdowns,
+      marksByMonth,
+      pomodorosByMonth
+    }
+  }
+}
+
+export function validateBackupPayload(rawText: unknown): BackupValidationResult {
+  try {
+    const parsed: unknown = typeof rawText === 'string' ? JSON.parse(rawText) : rawText
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: '不是有效的日迹备份文件（缺少 app: "riji" 标识）' }
+    }
+    const candidate = parsed as { app?: unknown; data?: unknown }
+    if (candidate.app !== 'riji' || !candidate.data || typeof candidate.data !== 'object') {
+      return { ok: false, error: '不是有效的日迹备份文件（缺少 app: "riji" 标识）' }
+    }
+    const data = candidate.data as Partial<BackupPayload['data']>
+    const countdowns: unknown = data.countdowns ?? []
+    const marksByMonth: unknown = data.marksByMonth ?? {}
+    const pomodorosByMonth: unknown = data.pomodorosByMonth ?? {}
+
+    let marksCount = 0
+    if (marksByMonth && typeof marksByMonth === 'object') {
+      for (const monthObj of Object.values(marksByMonth as Record<string, unknown>)) {
+        if (monthObj && typeof monthObj === 'object') {
+          for (const list of Object.values(monthObj as Record<string, unknown>)) {
+            if (Array.isArray(list)) marksCount += list.length
+          }
+        }
+      }
+    }
+
+    let pomodorosCount = 0
+    if (pomodorosByMonth && typeof pomodorosByMonth === 'object') {
+      for (const monthObj of Object.values(pomodorosByMonth as Record<string, unknown>)) {
+        if (monthObj && typeof monthObj === 'object') {
+          for (const list of Object.values(monthObj as Record<string, unknown>)) {
+            if (Array.isArray(list)) pomodorosCount += list.length
+          }
+        }
+      }
+    }
+
+    const countdownsCount = Array.isArray(countdowns) ? countdowns.length : 0
+    return {
+      ok: true,
+      payload: parsed as BackupPayload,
+      summary: { marksCount, pomodorosCount, countdownsCount }
+    }
+  } catch {
+    return { ok: false, error: 'JSON 解析失败，请确认文件完整无损坏' }
+  }
+}
+
+function mergeListById<T extends { id?: string; updatedAt?: number }>(
+  existingList: T[] = [],
+  incomingList: T[] = []
+): T[] {
+  const map = new Map<string, T>()
+  for (const item of existingList) {
+    if (item?.id) map.set(item.id, item)
+  }
+  for (const item of incomingList) {
+    if (item?.id) {
+      const prev = map.get(item.id)
+      if (!prev || (item.updatedAt || 0) >= (prev.updatedAt || 0)) {
+        map.set(item.id, item)
+      }
+    }
+  }
+  return Array.from(map.values())
+}
+
+export function importBackupPayload(payload: BackupPayload, mode: BackupImportMode = 'merge'): BackupImportResult {
+  const data = (payload?.data || {}) as Partial<BackupPayload['data']>
+  const settings = data.settings
+  const countdowns = data.countdowns ?? []
+  const marksByMonth = data.marksByMonth ?? {}
+  const pomodorosByMonth = data.pomodorosByMonth ?? {}
+
+  const incomingIds = new Set<string>([DOC_IDS.settings, DOC_IDS.countdowns])
+  for (const m of Object.keys(marksByMonth)) incomingIds.add(`${DOC_IDS.marksPrefix}${m}`)
+  for (const m of Object.keys(pomodorosByMonth)) incomingIds.add(`${DOC_IDS.pomodorosPrefix}${m}`)
+
+  let deletedDocs = 0
+  if (mode === 'overwrite') {
+    const existingAll = platform.db.allDocs('riji/') || []
+    const toDelete = existingAll
+      .filter((d) => Boolean(d?._id) && !incomingIds.has(d._id))
+      .map((d) => ({ _id: d._id, _rev: d._rev, _deleted: true }))
+    if (toDelete.length > 0) {
+      platform.db.bulkDocs(toDelete)
+      deletedDocs = toDelete.length
+    }
+  }
+
+  let importedDocs = 0
+
+  if (settings) {
+    if (mode === 'overwrite') {
+      upsertDoc(DOC_IDS.settings, () => ({
+        schemaVersion: 1,
+        pomodoro: normalizePomodoro(settings.pomodoro),
+        tags: Array.isArray(settings.tags) && settings.tags.length ? settings.tags : [...DEFAULT_SETTINGS.tags],
+        updatedAt: Date.now()
+      }))
+    } else {
+      const cur = getSettings()
+      const mergedTags = Array.from(new Set([...(cur.tags || []), ...(settings.tags || [])]))
+      saveSettings({ pomodoro: { ...cur.pomodoro, ...(settings.pomodoro || {}) }, tags: mergedTags })
+    }
+    importedDocs++
+  }
+
+  if (mode === 'overwrite') {
+    saveCountdowns(Array.isArray(countdowns) ? countdowns : [])
+  } else {
+    saveCountdowns(mergeListById(getCountdowns(), Array.isArray(countdowns) ? countdowns : []))
+  }
+  importedDocs++
+
+  for (const [monthKey, incomingDays] of Object.entries(marksByMonth)) {
+    if (!incomingDays || typeof incomingDays !== 'object') continue
+    const docId = `${DOC_IDS.marksPrefix}${monthKey}`
+    upsertDoc(docId, (prev) => {
+      if (mode === 'overwrite') {
+        return { month: monthKey, items: incomingDays, updatedAt: Date.now() }
+      }
+      const merged: MarksByDay = { ...asMarksByDay(prev?.items) }
+      for (const [dayKey, dayList] of Object.entries(incomingDays)) {
+        if (!Array.isArray(dayList)) continue
+        merged[dayKey] = mergeListById(merged[dayKey] || [], dayList)
+      }
+      return { month: monthKey, items: merged, updatedAt: Date.now() }
+    })
+    importedDocs++
+  }
+
+  for (const [monthKey, incomingDays] of Object.entries(pomodorosByMonth)) {
+    if (!incomingDays || typeof incomingDays !== 'object') continue
+    const docId = `${DOC_IDS.pomodorosPrefix}${monthKey}`
+    upsertDoc(docId, (prev) => {
+      if (mode === 'overwrite') {
+        return { month: monthKey, items: incomingDays, updatedAt: Date.now() }
+      }
+      const merged: PomodorosByDay = { ...asPomodorosByDay(prev?.items) }
+      for (const [dayKey, dayList] of Object.entries(incomingDays)) {
+        if (!Array.isArray(dayList)) continue
+        merged[dayKey] = mergeListById(merged[dayKey] || [], dayList)
+      }
+      return { month: monthKey, items: merged, updatedAt: Date.now() }
+    })
+    importedDocs++
+  }
+
+  return { importedDocs, deletedDocs }
+}
