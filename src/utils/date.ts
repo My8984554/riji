@@ -133,3 +133,50 @@ export function doesCountdownHitDate(
 export function createId(prefix: string = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
+
+export interface SmartCountdownPart {
+  num: string
+  unit?: string
+}
+
+/** 倒数纪念日卡片中层的智能数字拆分（智能模式 / 纯天数模式） */
+export function formatSmartCountdownParts(
+  daysLeft: number,
+  displayMode: 'smart' | 'days'
+): { parts: SmartCountdownPart[] } {
+  if (displayMode === 'days') {
+    if (daysLeft === 0) return { parts: [{ num: '今天' }] }
+    const abs = Math.abs(daysLeft)
+    return { parts: [{ num: String(abs), unit: '天' }] }
+  }
+
+  if (daysLeft === 0) return { parts: [{ num: '今天' }] }
+  if (daysLeft > 0 && daysLeft < 30) return { parts: [{ num: String(daysLeft) }] }
+  if (daysLeft >= 30) {
+    const months = Math.floor(daysLeft / 30)
+    const rem = daysLeft % 30
+    if (rem > 0) {
+      return {
+        parts: [
+          { num: String(months), unit: '月' },
+          { num: String(rem), unit: '天' }
+        ]
+      }
+    }
+    return { parts: [{ num: String(months), unit: '月' }] }
+  }
+
+  const past = Math.abs(daysLeft)
+  if (past < 7) return { parts: [{ num: String(past), unit: '天' }] }
+  const weeks = Math.floor(past / 7)
+  const rem = past % 7
+  if (rem > 0) {
+    return {
+      parts: [
+        { num: String(weeks), unit: '周' },
+        { num: String(rem), unit: '天' }
+      ]
+    }
+  }
+  return { parts: [{ num: String(weeks), unit: '周' }] }
+}

@@ -9,7 +9,6 @@ import type {
   AddShortTimerInput,
   CountdownDay,
   CountdownDraft,
-  CountdownSubTab,
   FloatSnapshot,
   MainTab,
   MarkDraft,
@@ -32,8 +31,6 @@ import type {
 export interface AppContextValue {
   activeTab: MainTab
   setActiveTab: Dispatch<SetStateAction<MainTab>>
-  countdownSubTab: CountdownSubTab
-  setCountdownSubTab: Dispatch<SetStateAction<CountdownSubTab>>
   viewYear: number
   viewMonth: number
   setViewYearMonth: (y: number, m: number) => void
@@ -95,7 +92,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [todayYear, todayMonth] = todayKey.split('-').map(Number)
 
   const [activeTab, setActiveTab] = useState<MainTab>('calendar')
-  const [countdownSubTab, setCountdownSubTab] = useState<CountdownSubTab>('short')
   const [viewYear, setViewYear] = useState<number>(todayYear)
   const [viewMonth, setViewMonth] = useState<number>(todayMonth)
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey)
@@ -640,8 +636,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } else if (action.type === 'open-main') {
         if (action.kind === 'pomodoro') setActiveTab('pomodoro')
         else if (action.kind === 'timer') {
-          setActiveTab('countdown')
-          setCountdownSubTab('short')
+          setActiveTab('timer')
         }
       } else if (action.type === 'completed') {
         const sessionId = action.sessionId ?? ''
@@ -695,7 +690,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (action.code === 'countdown') {
         setActiveTab('countdown')
-        setCountdownSubTab('long')
         return
       }
       if (action.code === 'pomodoro') {
@@ -718,8 +712,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return
       }
       if (action.code === 'timer') {
-        setActiveTab('countdown')
-        setCountdownSubTab('short')
+        setActiveTab('timer')
         if (action.type === 'regex' && typeof action.payload === 'string') {
           const parsed = parseTimerCommand(action.payload)
           if (parsed) {
@@ -843,8 +836,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       activeTab,
       setActiveTab,
-      countdownSubTab,
-      setCountdownSubTab,
       viewYear,
       viewMonth,
       setViewYearMonth,
@@ -885,7 +876,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeTab,
-      countdownSubTab,
       viewYear,
       viewMonth,
       setViewYearMonth,

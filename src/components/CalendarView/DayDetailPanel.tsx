@@ -19,6 +19,15 @@ interface HitInfo {
   anniversary: number | null
 }
 
+const BTN_SM_BASE =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border whitespace-nowrap transition-colors'
+const BTN_SM_GHOST = `${BTN_SM_BASE} h-8 border-none bg-[#F1F3F6] px-3.5 text-[12px] font-medium text-ink hover:bg-[#E7EAF0] dark:bg-white/[0.07] dark:hover:bg-white/[0.11]`
+const BTN_SM_PRIMARY = `${BTN_SM_BASE} h-8 border-none bg-[#4772FA] px-4 text-[12px] font-medium text-white shadow-sm hover:bg-[#3A63E8]`
+const INPUT_BASE =
+  'w-full rounded-xl border border-black/[0.06] bg-white text-ink transition-colors placeholder:text-faint focus:border-[#4772FA] focus:outline-none dark:border-white/[0.08] dark:bg-[#1D2129]'
+const MINI_BTN =
+  'inline-flex h-6 shrink-0 items-center gap-[3px] rounded-full border-none px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors'
+
 export default function DayDetailPanel() {
   const {
     selectedDateKey,
@@ -29,7 +38,6 @@ export default function DayDetailPanel() {
     countdowns,
     pomodoro,
     setActiveTab,
-    setCountdownSubTab,
     startPomodoro,
     pushToast
   } = useApp()
@@ -131,7 +139,6 @@ export default function DayDetailPanel() {
 
   const handleOpenCountdown = () => {
     setActiveTab('countdown')
-    setCountdownSubTab('long')
   }
 
   const handleStartPomodoro = () => {
@@ -140,37 +147,57 @@ export default function DayDetailPanel() {
   }
 
   return (
-    <aside className="day-panel" aria-label="当日详情">
-      <header className="day-panel__header">
-        <div className="day-panel__headline">
-          <h2 className="day-panel__solar">{meta.solarLabel}</h2>
-          <span className="day-panel__weekday">{meta.weekdayLabel}</span>
-          <span className={`day-panel__offset${meta.offsetFromToday === 0 ? ' is-today' : ''}`}>
+    <aside
+      className="flex min-h-0 min-w-0 flex-[0.37] shrink-0 flex-col overflow-hidden border-l border-black/[0.06] bg-white dark:border-white/[0.06] dark:bg-[#161920]"
+      aria-label="当日详情"
+    >
+      <header className="flex shrink-0 flex-col gap-1 border-b border-black/[0.05] px-5 pt-3.5 pb-3 dark:border-white/[0.06]">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-1.5">
+          <h2 className="m-0 text-[16px] font-semibold tracking-[0.01em] text-ink tabular-nums">
+            {meta.solarLabel}
+          </h2>
+          <span className="text-xs text-muted">{meta.weekdayLabel}</span>
+          <span
+            className={`ml-auto inline-flex h-5 items-center rounded-full border px-2 text-[10.5px] font-semibold whitespace-nowrap tabular-nums ${
+              meta.offsetFromToday === 0
+                ? 'border-transparent bg-[#4772FA]/10 text-[#4772FA]'
+                : 'border-transparent bg-[#F3F4F7] text-muted dark:bg-white/[0.06]'
+            }`}
+          >
             {meta.offsetLabel}
           </span>
         </div>
-        <div className="day-panel__lunar">
+        <div className="flex flex-wrap items-center gap-[5px] text-[11.5px] leading-[1.45] text-muted">
           <span>{meta.lunarFullLabel}</span>
-          <span className="day-panel__lunar-sep">·</span>
+          <span className="text-faint">·</span>
           <span>{meta.ganzhiLabel}</span>
         </div>
         {(meta.holidayBadge || meta.solarTerm || meta.festivals.length > 0) && (
-          <div className="day-panel__tags">
+          <div className="mt-px flex flex-wrap items-center gap-1">
             {meta.holidayBadge && (
               <span
-                className={`cal-badge ${
-                  meta.holidayBadge === '休' ? 'cal-badge--rest' : 'cal-badge--work'
+                className={`inline-flex h-[18px] items-center justify-center rounded-[5px] px-1.5 text-[10px] leading-none font-bold whitespace-nowrap ${
+                  meta.holidayBadge === '休'
+                    ? 'bg-rest-soft text-rest'
+                    : 'bg-work-soft text-work'
                 }`}
               >
                 {meta.holidayBadge}
                 {meta.holidayName ? ` ${meta.holidayName}` : ''}
               </span>
             )}
-            {meta.solarTerm && <span className="day-tag day-tag--term">{meta.solarTerm}</span>}
+            {meta.solarTerm && (
+              <span className="inline-flex h-[18px] items-center rounded-[5px] bg-accent-soft px-1.5 text-[10px] font-semibold whitespace-nowrap text-accent">
+                {meta.solarTerm}
+              </span>
+            )}
             {meta.festivals
               .filter((name) => name !== meta.holidayName)
               .map((name) => (
-                <span key={name} className="day-tag day-tag--festival">
+                <span
+                  key={name}
+                  className="inline-flex h-[18px] items-center rounded-[5px] bg-rest-soft px-1.5 text-[10px] font-semibold whitespace-nowrap text-rest"
+                >
                   {name}
                 </span>
               ))}
@@ -178,25 +205,27 @@ export default function DayDetailPanel() {
         )}
       </header>
 
-      <div className="day-panel__body">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-3 pb-4">
         {hits.length > 0 && (
-          <section className="day-section" aria-label="当日倒数日">
-            <div className="day-hits">
+          <section className="flex min-w-0 flex-col gap-[7px]" aria-label="当日倒数日">
+            <div className="flex flex-col gap-[5px]">
               {hits.map(({ item, meta: cdMeta, anniversary }) => (
                 <button
                   key={item.id}
                   type="button"
-                  className="day-hit"
-                  style={{ borderLeftColor: item.color || 'var(--accent-primary)' }}
+                  className="flex w-full items-center gap-2.5 rounded-xl border-l-[3px] bg-[#F6F7F9] px-3 py-2.5 text-left transition-colors hover:bg-[#EFF1F4] dark:bg-white/[0.04] dark:hover:bg-white/[0.07]"
+                  style={{ borderLeftColor: item.color || 'var(--color-accent)' }}
                   onClick={handleOpenCountdown}
                   title="查看倒数日"
                 >
-                  <span className="day-hit__emoji">{item.emoji || '📌'}</span>
-                  <span className="day-hit__body">
-                    <span className="day-hit__title">{item.title}</span>
-                    <span className="day-hit__meta">
+                  <span className="shrink-0 text-[15px] leading-none">{item.emoji || '📌'}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-xs font-semibold text-ink">{item.title}</span>
+                    <span className="flex flex-wrap items-center gap-[5px] text-[10.5px] text-muted tabular-nums">
                       {anniversary !== null && (
-                        <span className="day-hit__anniv">第 {anniversary} 周年</span>
+                        <span className="inline-flex h-4 items-center rounded-full bg-[#4772FA]/10 px-1.5 text-[9.5px] font-semibold text-[#4772FA]">
+                          第 {anniversary} 周年
+                        </span>
                       )}
                       <span>{cdMeta.label}</span>
                     </span>
@@ -207,15 +236,20 @@ export default function DayDetailPanel() {
           </section>
         )}
 
-        <section className="day-section" aria-label="当日标记">
-          <div className="day-section__head">
-            <h3 className="day-section__title">
+        <section className="flex min-w-0 flex-col gap-[7px]" aria-label="当日标记">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h3 className="m-0 text-xs font-semibold tracking-[0.02em] whitespace-nowrap text-ink">
               当日标记
-              <span className="day-section__count">（{marks.length}）</span>
+              <span className="font-medium text-faint tabular-nums">（{marks.length}）</span>
             </h3>
-            <span className="day-section__spacer" />
+            <span className="flex-1" />
             {!formOpen && (
-              <button type="button" className="day-mini-btn" onClick={openCreate} title="添加标记">
+              <button
+                type="button"
+                className={`${MINI_BTN} bg-[#F1F3F6] text-muted hover:bg-[#E7EAF0] hover:text-ink dark:bg-white/[0.07] dark:hover:bg-white/[0.11]`}
+                onClick={openCreate}
+                title="添加标记"
+              >
                 <Plus size={12} />
                 添加
               </button>
@@ -223,9 +257,12 @@ export default function DayDetailPanel() {
           </div>
 
           {formOpen && (
-            <form className="mark-form" onSubmit={handleSubmit}>
+            <form
+              className="flex animate-banner-in flex-col gap-2 rounded-xl bg-[#F6F7F9] p-3 dark:bg-white/[0.04]"
+              onSubmit={handleSubmit}
+            >
               <input
-                className="input mark-form__input"
+                className={`${INPUT_BASE} h-8 px-2.5 text-xs`}
                 type="text"
                 value={title}
                 maxLength={40}
@@ -235,21 +272,27 @@ export default function DayDetailPanel() {
                 onChange={(e) => setTitle(e.target.value)}
               />
               <textarea
-                className="mark-form__textarea"
+                className="max-h-[92px] min-h-[46px] w-full resize-y rounded-xl border border-black/[0.06] bg-white px-2.5 py-1.5 text-xs leading-[1.5] text-ink transition-colors placeholder:text-faint focus:border-[#4772FA] focus:outline-none dark:border-white/[0.08] dark:bg-[#1D2129]"
                 value={note}
                 maxLength={200}
                 placeholder="备注（可选，最多 200 字）"
                 aria-label="标记备注"
                 onChange={(e) => setNote(e.target.value)}
               />
-              <div className="mark-form__row">
-                <span className="mark-form__label">颜色</span>
-                <div className="color-dots" role="radiogroup" aria-label="标记颜色">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="w-[34px] shrink-0 text-[10.5px] font-semibold tracking-[0.02em] text-faint">
+                  颜色
+                </span>
+                <div className="inline-flex flex-wrap items-center gap-[7px]" role="radiogroup" aria-label="标记颜色">
                   {MARK_COLORS.map((c) => (
                     <button
                       key={c.id}
                       type="button"
-                      className={`color-dot${color === c.hex ? ' is-active' : ''}`}
+                      className={`size-[17px] shrink-0 rounded-full border-none p-0 transition-transform hover:scale-110 ${
+                        color === c.hex
+                          ? 'shadow-[0_0_0_2px_var(--color-surface),0_0_0_3.5px_var(--color-ink)]'
+                          : ''
+                      }`}
                       style={{ backgroundColor: c.hex }}
                       title={c.label}
                       aria-label={c.label}
@@ -259,14 +302,20 @@ export default function DayDetailPanel() {
                   ))}
                 </div>
               </div>
-              <div className="mark-form__row">
-                <span className="mark-form__label">Emoji</span>
-                <div className="emoji-row">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="w-[34px] shrink-0 text-[10.5px] font-semibold tracking-[0.02em] text-faint">
+                  Emoji
+                </span>
+                <div className="flex min-w-0 flex-wrap items-center gap-0.5">
                   {QUICK_EMOJIS.map((e) => (
                     <button
                       key={e}
                       type="button"
-                      className={`emoji-btn${emoji === e ? ' is-active' : ''}`}
+                      className={`inline-flex size-[23px] items-center justify-center rounded-md border p-0 text-[13px] leading-none transition-colors ${
+                        emoji === e
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-transparent bg-transparent hover:bg-hover'
+                      }`}
                       title={`选择 ${e}`}
                       aria-pressed={emoji === e}
                       onClick={() => setEmoji(emoji === e ? '' : e)}
@@ -276,9 +325,9 @@ export default function DayDetailPanel() {
                   ))}
                 </div>
               </div>
-              <div className="mark-form__row">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <input
-                  className="mark-form__emoji-input"
+                  className="h-7 min-w-0 flex-1 rounded-lg border border-black/[0.06] bg-white px-2 text-xs text-ink transition-colors placeholder:text-faint focus:border-[#4772FA] focus:outline-none dark:border-white/[0.08] dark:bg-[#1D2129]"
                   type="text"
                   value={emoji}
                   maxLength={8}
@@ -289,7 +338,7 @@ export default function DayDetailPanel() {
                 {emoji && (
                   <button
                     type="button"
-                    className="mark-form__clear"
+                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border-none bg-transparent p-0 text-faint transition-colors hover:bg-active hover:text-ink"
                     title="清除 Emoji"
                     aria-label="清除 Emoji"
                     onClick={() => setEmoji('')}
@@ -298,11 +347,11 @@ export default function DayDetailPanel() {
                   </button>
                 )}
               </div>
-              <div className="mark-form__actions">
-                <button type="button" className="btn btn-sm btn-ghost" onClick={closeForm}>
+              <div className="mt-px flex justify-end gap-1.5">
+                <button type="button" className={BTN_SM_GHOST} onClick={closeForm}>
                   取消
                 </button>
-                <button type="submit" className="btn btn-sm btn-primary">
+                <button type="submit" className={BTN_SM_PRIMARY}>
                   {editingId ? '保存修改' : '保存标记'}
                 </button>
               </div>
@@ -310,33 +359,40 @@ export default function DayDetailPanel() {
           )}
 
           {marks.length === 0 ? (
-            <p className="day-empty">这一天还没有标记，点「添加」随手记下一件小事吧。</p>
+            <p className="m-0 rounded-xl bg-[#F6F7F9] px-3 py-3 text-center text-[11.5px] leading-[1.6] text-faint dark:bg-white/[0.04]">
+              这一天还没有标记，点「添加」随手记下一件小事吧。
+            </p>
           ) : (
-            <ul className="mark-list">
+            <ul className="m-0 flex list-none flex-col gap-[5px] p-0">
               {marks.map((mark) => (
-                <li key={mark.id} className="mark-item">
-                  <span className="mark-item__lead">
+                <li
+                  key={mark.id}
+                  className="group flex items-start gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2 transition-colors hover:bg-[#EFF1F4] dark:bg-white/[0.04] dark:hover:bg-white/[0.07]"
+                >
+                  <span className="mt-px inline-flex size-[18px] shrink-0 items-center justify-center">
                     {mark.emoji ? (
-                      <span className="mark-item__emoji">{mark.emoji}</span>
+                      <span className="text-sm leading-none">{mark.emoji}</span>
                     ) : (
                       <i
-                        className="mark-item__dot"
-                        style={{ backgroundColor: mark.color || 'var(--accent-primary)' }}
+                        className="inline-block size-[9px] rounded-full"
+                        style={{ backgroundColor: mark.color || 'var(--color-accent)' }}
                       />
                     )}
                   </span>
-                  <div className="mark-item__body">
-                    <span className="mark-item__title">{mark.title}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-px">
+                    <span className="text-[12.5px] leading-[1.45] font-medium text-ink [overflow-wrap:anywhere]">
+                      {mark.title}
+                    </span>
                     {mark.note && (
-                      <span className="mark-item__note" title={mark.note}>
+                      <span className="line-clamp-2 text-[11px] leading-[1.45] text-muted" title={mark.note}>
                         {mark.note}
                       </span>
                     )}
                   </div>
-                  <div className="mark-item__actions">
+                  <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                     <button
                       type="button"
-                      className="mark-item__btn"
+                      className="inline-flex size-[22px] items-center justify-center rounded-md border-none bg-transparent p-0 text-faint transition-colors hover:bg-active hover:text-ink"
                       title="编辑标记"
                       aria-label="编辑标记"
                       onClick={() => openEdit(mark)}
@@ -345,7 +401,7 @@ export default function DayDetailPanel() {
                     </button>
                     <button
                       type="button"
-                      className="mark-item__btn mark-item__btn--danger"
+                      className="inline-flex size-[22px] items-center justify-center rounded-md border-none bg-transparent p-0 text-faint transition-colors hover:bg-danger-soft hover:text-danger"
                       title="删除标记"
                       aria-label="删除标记"
                       onClick={() => handleDeleteMark(mark)}
@@ -359,16 +415,18 @@ export default function DayDetailPanel() {
           )}
         </section>
 
-        <section className="day-section" aria-label="当日专注记录">
-          <div className="day-section__head">
-            <h3 className="day-section__title">番茄专注</h3>
-            <span className="day-section__pill">
+        <section className="flex min-w-0 flex-col gap-[7px]" aria-label="当日专注记录">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h3 className="m-0 text-xs font-semibold tracking-[0.02em] whitespace-nowrap text-ink">
+              番茄专注
+            </h3>
+            <span className="inline-flex h-5 items-center rounded-full bg-[#4772FA]/10 px-2 text-[10.5px] font-medium whitespace-nowrap text-[#4772FA] tabular-nums">
               {records.length} 次 · {totalFocusMin}m
             </span>
-            <span className="day-section__spacer" />
+            <span className="flex-1" />
             <button
               type="button"
-              className="day-mini-btn day-mini-btn--accent"
+              className={`${MINI_BTN} bg-[#4772FA]/10 text-[#4772FA] hover:bg-[#4772FA]/15`}
               onClick={handleStartPomodoro}
               title="前往番茄钟并开始专注"
             >
@@ -377,14 +435,20 @@ export default function DayDetailPanel() {
             </button>
           </div>
           {records.length === 0 ? (
-            <p className="day-empty">这一天还没有专注记录，去开启一轮番茄吧。</p>
+            <p className="m-0 rounded-xl bg-[#F6F7F9] px-3 py-3 text-center text-[11.5px] leading-[1.6] text-faint dark:bg-white/[0.04]">
+              这一天还没有专注记录，去开启一轮番茄吧。
+            </p>
           ) : (
-            <ul className="pomo-record-list">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {records.map((rec) => (
-                <li key={rec.id} className="pomo-record">
-                  <span className="pomo-record__time">{formatTimeClock(rec.completedAt)}</span>
-                  <span className="pomo-record__tag">{rec.tag}</span>
-                  <span className="pomo-record__dur">{rec.durationMin} 分钟</span>
+                <li key={rec.id} className="flex items-center gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2 text-[11.5px] dark:bg-white/[0.04]">
+                  <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#4772FA] tabular-nums">
+                    {formatTimeClock(rec.completedAt)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-ink">{rec.tag}</span>
+                  <span className="shrink-0 text-[11px] whitespace-nowrap text-muted tabular-nums">
+                    {rec.durationMin} 分钟
+                  </span>
                 </li>
               ))}
             </ul>

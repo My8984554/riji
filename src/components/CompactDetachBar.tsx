@@ -91,22 +91,24 @@ export default function CompactDetachBar() {
   }
 
   return (
-    <div className="detach-shell">
-      <div className="detach-bar">
-        <div className="detach-bar__main">
-          <span className="detach-bar__icon" aria-hidden="true">
+    <div className="flex h-screen items-center justify-center bg-canvas p-2">
+      <div className="flex h-full max-h-16 w-full items-center justify-between gap-2.5 overflow-hidden rounded-full border border-line bg-surface py-1.5 pr-2.5 pl-3.5 shadow-md dark:shadow-black/40">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="shrink-0 text-base leading-none" aria-hidden="true">
             {icon}
           </span>
-          <span className="detach-bar__time">{formatDurationMs(remainingMs)}</span>
-          <span className="detach-bar__label" title={label}>
+          <span className="font-mono text-lg font-bold tracking-[0.02em] whitespace-nowrap text-pomo tabular-nums">
+            {formatDurationMs(remainingMs)}
+          </span>
+          <span className="min-w-0 truncate text-[11.5px] text-muted" title={label}>
             {label}
           </span>
         </div>
 
-        <div className="detach-bar__actions">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            className="detach-bar__btn"
+            className="inline-flex size-7 items-center justify-center border-none rounded-full bg-subtle text-ink transition-colors hover:bg-active"
             title={isRunning ? '暂停' : '开始'}
             aria-label={isRunning ? '暂停' : '开始'}
             onClick={handleToggle}
@@ -115,7 +117,7 @@ export default function CompactDetachBar() {
           </button>
           <button
             type="button"
-            className="detach-bar__btn"
+            className="inline-flex size-7 items-center justify-center border-none rounded-full bg-subtle text-ink transition-colors hover:bg-active"
             title="重置"
             aria-label="重置"
             onClick={handleReset}
@@ -125,7 +127,7 @@ export default function CompactDetachBar() {
           {isDesktop ? (
             <button
               type="button"
-              className="detach-bar__expand"
+              className="inline-flex h-7 items-center gap-1 rounded-full border-none bg-accent px-2.5 text-[11.5px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-accent-hover"
               title="展开为完整界面"
               onClick={() => platform.window.restoreSize?.()}
             >
@@ -133,7 +135,7 @@ export default function CompactDetachBar() {
               <span>展开</span>
             </button>
           ) : (
-            <span className="detach-bar__hint">拖大窗口恢复完整界面</span>
+            <span className="px-1 text-[11px] whitespace-nowrap text-faint">拖大窗口恢复完整界面</span>
           )}
         </div>
       </div>

@@ -1,15 +1,11 @@
 {
   "name": "riji",
   "version": "1.0.0",
-  "description": "日迹 — 高颜值万年历、日期标记、专注番茄钟与倒计时工具（uTools 插件 + 独立桌面端）",
+  "description": "日迹 — 高颜值万年历、日期标记、专注番茄钟与倒计时工具（uTools 插件）",
   "license": "MIT",
-  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "dev:desktop": "VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
     "build": "vite build",
-    "build:mac": "vite build && electron-builder --mac",
-    "build:win": "vite build && electron-builder --win",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,11 +15,11 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "utools-api-types": "^8.0.0",
     "vite": "^8.3.3"

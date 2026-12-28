@@ -5,12 +5,19 @@ import { buildMonthGrid } from '../../services/calendarEngine'
 import { doesCountdownHitDate, formatIntervalSummary, getMonthKey, getTodayKey } from '../../utils/date'
 import type { CalendarCell } from '../../types/riji'
 import DayDetailPanel from './DayDetailPanel'
-import './CalendarView.css'
 
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'] as const
 const YEARS: number[] = Array.from({ length: 199 }, (_, i) => 1901 + i)
 const MONTHS: number[] = Array.from({ length: 12 }, (_, i) => i + 1)
 const HEAT_TITLES = ['1 次番茄', '2 次番茄', '3-4 次番茄', '5+ 次番茄'] as const
+const HEAT_SWATCH = ['bg-heat-1', 'bg-heat-2', 'bg-heat-3', 'bg-heat-4'] as const
+
+const NAV_BTN =
+  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-none bg-transparent text-muted transition-colors hover:bg-black/[0.05] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted dark:hover:bg-white/[0.07]'
+const SELECT_CLASS =
+  'h-7 cursor-pointer rounded-lg border-none bg-transparent px-1 text-[14px] font-semibold tracking-[0.01em] text-ink tabular-nums transition-colors hover:bg-black/[0.04] focus:outline-none dark:hover:bg-white/[0.06] [&>option]:bg-elevated [&>option]:text-ink'
+const PILL_BTN =
+  'inline-flex h-7 items-center justify-center rounded-full border-none px-3 text-[11.5px] whitespace-nowrap transition-colors'
 
 function heatLevel(count: number): number {
   if (count <= 0) return 0
@@ -125,13 +132,16 @@ export default function CalendarView() {
   }
 
   return (
-    <div className="calendar-view">
-      <section className="calendar-main" aria-label="月历">
-        <div className="cal-toolbar">
-          <div className="cal-toolbar__nav">
+    <div className="flex h-full min-h-0 w-full bg-white dark:bg-[#161920]" aria-label="万年历">
+      <section
+        className="flex min-h-0 min-w-0 flex-[0.63] flex-col px-5 pt-2.5 pb-3"
+        aria-label="月历"
+      >
+        <div className="flex min-h-[32px] shrink-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-0.5">
             <button
               type="button"
-              className="cal-icon-btn"
+              className={NAV_BTN}
               onClick={goPrevMonth}
               title="上一月"
               aria-label="上一月"
@@ -139,9 +149,9 @@ export default function CalendarView() {
             >
               <ChevronLeft size={16} />
             </button>
-            <div className="cal-month-picker">
+            <div className="flex min-w-0 items-center gap-0.5">
               <select
-                className="cal-select"
+                className={SELECT_CLASS}
                 aria-label="选择年份"
                 value={viewYear}
                 onChange={(e) => handleSelectYear(Number(e.target.value))}
@@ -153,7 +163,7 @@ export default function CalendarView() {
                 ))}
               </select>
               <select
-                className="cal-select"
+                className={SELECT_CLASS}
                 aria-label="选择月份"
                 value={viewMonth}
                 onChange={(e) => handleSelectMonth(Number(e.target.value))}
@@ -167,7 +177,7 @@ export default function CalendarView() {
             </div>
             <button
               type="button"
-              className="cal-icon-btn"
+              className={NAV_BTN}
               onClick={goNextMonth}
               title="下一月"
               aria-label="下一月"
@@ -177,11 +187,15 @@ export default function CalendarView() {
             </button>
           </div>
 
-          <div className="cal-toolbar__right">
-            <div className="cal-toolbar__actions">
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                className={`cal-chip-btn${todayEmphasis ? ' is-accent' : ''}`}
+                className={`${PILL_BTN} ${
+                  todayEmphasis
+                    ? 'bg-[#4772FA] font-medium text-white shadow-sm hover:bg-[#3A63E8]'
+                    : 'bg-[#F3F4F7] font-medium text-muted hover:text-ink dark:bg-white/[0.06]'
+                }`}
                 onClick={goToToday}
                 title="回到今天"
               >
@@ -189,7 +203,11 @@ export default function CalendarView() {
               </button>
               <button
                 type="button"
-                className={`cal-chip-btn${intervalMode ? ' is-active' : ''}`}
+                className={`${PILL_BTN} ${
+                  intervalMode
+                    ? 'bg-[#4772FA]/10 font-semibold text-[#4772FA] ring-1 ring-[#4772FA]/30'
+                    : 'bg-[#F3F4F7] font-medium text-muted hover:text-ink dark:bg-white/[0.06]'
+                }`}
                 onClick={toggleIntervalMode}
                 aria-pressed={intervalMode}
                 title="依次点选两个日期计算间隔"
@@ -197,12 +215,15 @@ export default function CalendarView() {
                 算间隔
               </button>
             </div>
-            <div className="cal-legend" aria-label="专注热力图图例">
+            <div
+              className="inline-flex items-center gap-1 text-[10.5px] whitespace-nowrap text-faint select-none"
+              aria-label="专注热力图图例"
+            >
               <span>少</span>
               {HEAT_TITLES.map((tip, idx) => (
                 <i
                   key={tip}
-                  className={`cal-legend__sq cal-legend__sq--${idx + 1}`}
+                  className={`inline-block size-[9px] rounded-[3px] ${HEAT_SWATCH[idx]}`}
                   title={tip}
                   aria-label={tip}
                 />
@@ -212,15 +233,24 @@ export default function CalendarView() {
           </div>
         </div>
 
-        <div className="cal-weekdays" aria-hidden="true">
+        <div className="grid shrink-0 grid-cols-7 gap-1 pt-1.5 pb-1" aria-hidden="true">
           {WEEKDAY_LABELS.map((label, idx) => (
-            <span key={label} className={`cal-weekday${idx >= 5 ? ' is-weekend' : ''}`}>
+            <span
+              key={label}
+              className={`text-center text-[11px] font-medium tracking-[0.04em] select-none ${
+                idx >= 5 ? 'text-muted' : 'text-faint'
+              }`}
+            >
               {label}
             </span>
           ))}
         </div>
 
-        <div className="calendar-grid" role="grid" aria-label={`${viewYear}年${viewMonth}月`}>
+        <div
+          className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6 gap-1"
+          role="grid"
+          aria-label={`${viewYear}年${viewMonth}月`}
+        >
           {cells.map((cell) => {
             const monthKey = getMonthKey(cell.dateKey)
             const marks = marksByMonth[monthKey]?.[cell.dateKey] ?? []
@@ -236,16 +266,24 @@ export default function CalendarView() {
             const inRange =
               rangeBounds !== null && cell.dateKey >= rangeBounds.from && cell.dateKey <= rangeBounds.to
             const isRangeEnd =
-              intervalMode &&
-              (cell.dateKey === intervalStart || cell.dateKey === intervalEnd)
+              intervalMode && (cell.dateKey === intervalStart || cell.dateKey === intervalEnd)
+            const isSelected = cell.dateKey === selectedDateKey
 
-            const classes = ['cal-cell']
-            if (!cell.isCurrentMonth) classes.push('is-outside')
-            if (cell.isWeekend) classes.push('is-weekend')
-            if (cell.isToday) classes.push('is-today')
-            if (cell.dateKey === selectedDateKey) classes.push('is-selected')
-            if (inRange) classes.push('is-range-hit')
-            if (isRangeEnd) classes.push('is-range-end')
+            const cellClasses = [
+              'flex min-h-0 min-w-0 flex-col items-stretch justify-between gap-px overflow-hidden rounded-xl px-[5px] py-1.5 text-left text-ink transition-[background-color,box-shadow,color] max-[860px]:px-1 max-[860px]:py-1'
+            ]
+            if (!cell.isCurrentMonth) cellClasses.push('opacity-35')
+            if (isSelected) {
+              cellClasses.push('bg-[#4772FA]/[0.08] inset-ring-1 inset-ring-[#4772FA]')
+            } else {
+              if (inRange) {
+                cellClasses.push(
+                  'bg-[#4772FA]/[0.08] inset-ring-[#4772FA]',
+                  isRangeEnd ? 'inset-ring-2' : 'inset-ring-1'
+                )
+              }
+              cellClasses.push('hover:bg-black/[0.035] dark:hover:bg-white/[0.05]')
+            }
 
             const titleParts = [cell.dateKey]
             if (hitCountdowns.length > 0) {
@@ -258,24 +296,43 @@ export default function CalendarView() {
               titleParts.push(`番茄专注 ${pomoCount} 次`)
             }
 
+            const dayTone = cell.isToday
+              ? 'bg-[#4772FA] font-semibold text-white shadow-[0_1px_6px_rgba(71,114,250,0.28)]'
+              : `${cell.isWeekend ? 'text-[#E0685A] dark:text-[#F08375]' : 'text-ink'} ${
+                  cell.isCurrentMonth ? 'font-semibold' : 'font-medium'
+                }`
+
+            const lunarTone =
+              cell.lunarKind === 'festival'
+                ? 'font-medium text-rest'
+                : cell.lunarKind === 'solarTerm'
+                  ? 'font-medium text-[#4772FA]'
+                  : 'text-muted'
+
             return (
               <button
                 key={cell.dateKey}
                 type="button"
                 role="gridcell"
-                className={classes.join(' ')}
+                className={cellClasses.join(' ')}
                 data-heat={level}
-                aria-selected={cell.dateKey === selectedDateKey}
+                aria-selected={isSelected}
                 title={titleParts.join(' · ')}
                 onClick={() => handleCellClick(cell)}
               >
-                <span className="cal-cell__top">
-                  <span className="cal-cell__day">{cell.day}</span>
-                  <span className="cal-cell__badges">
+                <span className="flex min-w-0 items-center justify-between gap-0.5">
+                  <span
+                    className={`inline-flex h-[21px] min-w-[21px] shrink-0 items-center justify-center rounded-full px-0.5 text-[12.5px] leading-none tabular-nums ${dayTone}`}
+                  >
+                    {cell.day}
+                  </span>
+                  <span className="inline-flex min-w-0 shrink-0 items-center gap-0.5">
                     {cell.holidayBadge && (
                       <span
-                        className={`cal-badge ${
-                          cell.holidayBadge === '休' ? 'cal-badge--rest' : 'cal-badge--work'
+                        className={`inline-flex h-[14px] min-w-[14px] shrink-0 items-center justify-center rounded-[4px] px-[3px] text-[8.5px] leading-none font-bold whitespace-nowrap ${
+                          cell.holidayBadge === '休'
+                            ? 'bg-rest-soft text-rest'
+                            : 'bg-work-soft text-work'
                         }`}
                         title={cell.holidayName || cell.holidayBadge}
                       >
@@ -284,7 +341,7 @@ export default function CalendarView() {
                     )}
                     {hitCountdowns.length > 0 && (
                       <span
-                        className="cal-cell__flag"
+                        className="inline-flex shrink-0 items-center justify-center text-work"
                         title={`倒数日：${hitCountdowns.map((cd) => cd.title).join('、')}`}
                       >
                         <Flag size={9} strokeWidth={2.4} />
@@ -292,17 +349,23 @@ export default function CalendarView() {
                     )}
                   </span>
                 </span>
-                <span className={`cal-cell__lunar is-${cell.lunarKind}`}>{cell.lunarText}</span>
-                <span className="cal-cell__marks">
-                  {emojiMark && <span className="cal-cell__emoji">{emojiMark.emoji}</span>}
+                <span className={`truncate text-[10.5px] leading-[1.3] ${lunarTone}`}>
+                  {cell.lunarText}
+                </span>
+                <span className="flex h-[13px] min-w-0 items-center gap-[3px] overflow-hidden">
+                  {emojiMark && <span className="shrink-0 text-[11px] leading-none">{emojiMark.emoji}</span>}
                   {dotMarks.map((m) => (
                     <i
                       key={m.id}
-                      className="cal-cell__dot"
-                      style={{ backgroundColor: m.color || 'var(--accent-primary)' }}
+                      className="inline-block size-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: m.color || 'var(--color-accent)' }}
                     />
                   ))}
-                  {overflow > 0 && <span className="cal-cell__more">+{overflow}</span>}
+                  {overflow > 0 && (
+                    <span className="shrink-0 text-[9.5px] leading-none font-semibold text-faint tabular-nums">
+                      +{overflow}
+                    </span>
+                  )}
                 </span>
               </button>
             )
@@ -310,14 +373,17 @@ export default function CalendarView() {
         </div>
 
         {intervalMode && (
-          <div className="cal-interval-bar" role="status">
-            <span className="cal-interval-bar__text">
+          <div
+            className="mt-1.5 flex min-h-[32px] shrink-0 animate-banner-in items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] px-3 py-1.5 text-[11.5px] text-muted dark:bg-white/[0.04]"
+            role="status"
+          >
+            <span className="min-w-0 truncate tabular-nums">
               {intervalSummary ? intervalSummary.text : '请依次点击两个日期计算间隔'}
             </span>
             {intervalStart && (
               <button
                 type="button"
-                className="cal-interval-bar__btn"
+                className="inline-flex h-[24px] shrink-0 items-center gap-[3px] rounded-full border-none bg-white px-2.5 text-[11px] font-medium whitespace-nowrap text-muted transition-colors hover:text-ink dark:bg-white/[0.08]"
                 onClick={clearInterval}
                 title="清除已选日期"
               >

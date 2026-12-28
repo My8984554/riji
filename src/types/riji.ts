@@ -1,9 +1,7 @@
 // 日迹 v1.0 统一领域类型契约
 // 供 Stage 2 及后续所有视图/组件共用，禁止在业务模块内重复定义同义类型。
 
-export type MainTab = 'calendar' | 'pomodoro' | 'countdown'
-
-export type CountdownSubTab = 'short' | 'long'
+export type MainTab = 'calendar' | 'pomodoro' | 'timer' | 'countdown'
 
 export type PomodoroMode = 'focus' | 'shortBreak' | 'longBreak'
 

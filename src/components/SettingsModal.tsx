@@ -21,6 +21,20 @@ interface PendingImport {
   summary: BackupSummary
 }
 
+const BTN_BASE =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border whitespace-nowrap transition-colors'
+const BTN_GHOST = `${BTN_BASE} border-line bg-subtle font-medium text-ink hover:border-line-strong hover:bg-active`
+const BTN_GHOST_SM = `${BTN_BASE} h-[30px] border-line bg-subtle px-[11px] text-xs font-medium text-ink hover:border-line-strong hover:bg-active`
+const BTN_GHOST_7 = `${BTN_BASE} h-7 border-line bg-subtle px-[11px] text-[11.5px] font-medium text-ink hover:border-line-strong hover:bg-active`
+const BTN_GHOST_LG = `${BTN_BASE} h-[34px] border-line bg-subtle px-3.5 text-[12.5px] font-medium text-ink hover:border-line-strong hover:bg-active`
+const BTN_PRIMARY = `${BTN_BASE} h-[34px] border-transparent bg-accent px-3.5 text-[12.5px] font-medium text-white shadow-sm hover:bg-accent-hover`
+const BTN_DANGER_SM = `${BTN_BASE} h-7 border-transparent bg-danger px-[11px] text-[11.5px] font-medium text-white shadow-sm hover:brightness-95`
+const BTN_PRIMARY_SM = `${BTN_BASE} h-7 border-transparent bg-accent px-[11px] text-[11.5px] font-medium text-white shadow-sm hover:bg-accent-hover`
+const INPUT_BASE =
+  'w-full rounded-lg border border-line-strong bg-surface text-[12.5px] text-ink transition-[border-color,box-shadow] placeholder:text-faint hover:border-faint focus:border-accent focus:ring-[3px] focus:ring-accent-soft focus:outline-none'
+const ICON_BTN =
+  'inline-flex size-[30px] shrink-0 items-center justify-center rounded-lg border border-transparent text-muted transition-colors hover:bg-hover hover:text-ink'
+
 interface DurationFieldProps {
   label: string
   value: number
@@ -42,11 +56,11 @@ function DurationField({ label, value, onCommit }: DurationFieldProps) {
   }
 
   return (
-    <label className="field">
-      <span className="field__label">{label}</span>
-      <div className="duration-input">
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-[11.5px] font-semibold tracking-[0.02em] text-muted">{label}</span>
+      <div className="relative flex items-center">
         <input
-          className="input input--number"
+          className={`${INPUT_BASE} h-[34px] pr-[34px] pl-[11px] text-right font-mono tabular-nums`}
           type="number"
           min={1}
           max={180}
@@ -60,7 +74,7 @@ function DurationField({ label, value, onCommit }: DurationFieldProps) {
             }
           }}
         />
-        <span className="duration-input__unit">分钟</span>
+        <span className="pointer-events-none absolute right-2.5 text-[11px] text-faint">分钟</span>
       </div>
     </label>
   )
@@ -76,23 +90,35 @@ interface ToggleRowProps {
 
 function ToggleRow({ label, description, badge, checked, onChange }: ToggleRowProps) {
   return (
-    <div className="setting-row">
-      <div className="setting-row__text">
-        <span className="setting-row__title">
+    <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
           {label}
-          {badge ? <span className="badge-soft">{badge}</span> : null}
+          {badge ? (
+            <span className="inline-flex h-[18px] items-center rounded-full bg-work-soft px-[7px] text-[10.5px] font-semibold whitespace-nowrap text-work">
+              {badge}
+            </span>
+          ) : null}
         </span>
-        {description ? <span className="setting-row__desc">{description}</span> : null}
+        {description ? (
+          <span className="text-[11.5px] leading-[1.55] text-muted">{description}</span>
+        ) : null}
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         aria-label={label}
-        className={`switch${checked ? ' is-on' : ''}`}
+        className={`relative h-[22px] w-[38px] shrink-0 rounded-full border-none p-0 transition-colors ${
+          checked ? 'bg-accent' : 'bg-line-strong'
+        }`}
         onClick={() => onChange(!checked)}
       >
-        <span className="switch__thumb" />
+        <span
+          className={`absolute top-0.5 left-0.5 size-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform dark:bg-[#F1F3F5] ${
+            checked ? 'translate-x-4' : ''
+          }`}
+        />
       </button>
     </div>
   )
@@ -220,31 +246,38 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
   }
 
   const autoFloatBadge = platform.runtime === 'utools' ? undefined : '仅 uTools 生效'
+  const mergeSelected = importMode === 'merge'
+  const overwriteSelected = importMode === 'overwrite'
 
   return (
     <div
-      className="modal-overlay"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-[#0A0E16]/42 p-5 backdrop-blur-[3px] dark:bg-black/60"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <header className="modal__header">
+      <div
+        className="flex max-h-[min(84vh,720px)] w-[min(640px,100%)] animate-modal-in flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-lg dark:shadow-black/60"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
+        <header className="flex items-start justify-between gap-3 border-b border-line px-[18px] pt-4 pb-3">
           <div>
-            <h2 className="modal__title" id="settings-title">
+            <h2 className="m-0 text-[15px] font-semibold text-ink" id="settings-title">
               设置
             </h2>
-            <p className="modal__subtitle">偏好、专注标签与 JSON 备份</p>
+            <p className="mt-0.5 mb-0 text-[11.5px] text-muted">偏好、专注标签与 JSON 备份</p>
           </div>
-          <button type="button" className="icon-button" aria-label="关闭设置" title="关闭" onClick={onClose}>
+          <button type="button" className={ICON_BTN} aria-label="关闭设置" title="关闭" onClick={onClose}>
             <X size={18} strokeWidth={1.9} />
           </button>
         </header>
 
-        <div className="modal__body">
-          <section className="settings-section">
-            <h3 className="settings-section__title">番茄钟时长</h3>
-            <div className="settings-grid">
+        <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-[18px] py-4">
+          <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">番茄钟时长</h3>
+            <div className="grid grid-cols-3 gap-2.5 max-[640px]:grid-cols-1">
               <DurationField
                 label="专注"
                 value={settings.pomodoro.focusMin}
@@ -261,7 +294,7 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                 onCommit={(v) => updatePomodoro({ longBreakMin: v })}
               />
             </div>
-            <p className="settings-hint">每项可设置 1–180 分钟，失焦或回车后自动保存。</p>
+            <p className="m-0 text-[11.5px] leading-[1.6] text-muted">每项可设置 1–180 分钟，失焦或回车后自动保存。</p>
 
             <ToggleRow
               label="提示音"
@@ -269,10 +302,10 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
               checked={settings.pomodoro.soundEnabled}
               onChange={(checked) => updatePomodoro({ soundEnabled: checked })}
             />
-            <div className="setting-inline">
+            <div className="mt-[-4px] flex items-center gap-2">
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className={BTN_GHOST_SM}
                 onClick={() => {
                   playGentleChime()
                   pushToast('已试听提示音', 'info')
@@ -292,15 +325,18 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
             />
           </section>
 
-          <section className="settings-section">
-            <h3 className="settings-section__title">专注标签</h3>
-            <div className="tag-list">
+          <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">专注标签</h3>
+            <div className="flex flex-wrap gap-1.5">
               {settings.tags.map((tag) => (
-                <span className="tag-chip" key={tag}>
+                <span
+                  className="inline-flex h-[26px] items-center gap-1 rounded-full bg-accent-soft pr-[5px] pl-2.5 text-xs font-medium text-accent"
+                  key={tag}
+                >
                   <span>{tag}</span>
                   <button
                     type="button"
-                    className="tag-chip__remove"
+                    className="inline-flex size-[18px] items-center justify-center rounded-full border-none bg-transparent p-0 text-inherit opacity-70 transition-colors hover:bg-active hover:opacity-100 disabled:opacity-30 disabled:hover:bg-transparent"
                     aria-label={`删除标签 ${tag}`}
                     title={settings.tags.length <= 1 ? '至少保留 1 个标签' : '删除标签'}
                     disabled={settings.tags.length <= 1}
@@ -311,9 +347,9 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                 </span>
               ))}
             </div>
-            <div className="tag-add">
+            <div className="flex items-center gap-2">
               <input
-                className="input"
+                className={`${INPUT_BASE} h-[34px] px-[11px]`}
                 type="text"
                 maxLength={16}
                 placeholder="新增专注标签（≤ 16 字）"
@@ -323,36 +359,36 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                   if (e.key === 'Enter') addTag()
                 }}
               />
-              <button type="button" className="btn btn-ghost btn-sm" onClick={addTag}>
+              <button type="button" className={BTN_GHOST_SM} onClick={addTag}>
                 <Plus size={14} strokeWidth={2} />
                 <span>添加标签</span>
               </button>
             </div>
           </section>
 
-          <section className="settings-section">
-            <h3 className="settings-section__title">JSON 备份与恢复</h3>
-            <p className="settings-hint">
+          <section className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-3.5">
+            <h3 className="m-0 text-[12.5px] font-semibold tracking-[0.02em] text-ink">JSON 备份与恢复</h3>
+            <p className="m-0 text-[11.5px] leading-[1.6] text-muted">
               备份包含设置、倒数日、全部日期标记与番茄专注记录，uTools 与桌面客户端可互通导入。
             </p>
-            <div className="backup-actions">
-              <button type="button" className="btn btn-primary" onClick={handleExport}>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={BTN_PRIMARY} onClick={handleExport}>
                 <Download size={15} strokeWidth={1.9} />
                 <span>导出 JSON 备份</span>
               </button>
-              <button type="button" className="btn btn-ghost" onClick={handlePickImport}>
+              <button type="button" className={BTN_GHOST_LG} onClick={handlePickImport}>
                 <Upload size={15} strokeWidth={1.9} />
                 <span>导入 JSON 备份</span>
               </button>
             </div>
 
             {pendingImport && (
-              <div className="import-confirm">
-                <div className="import-summary">
-                  <CheckCircle2 size={16} strokeWidth={2} className="import-summary__icon" />
+              <div className="flex flex-col gap-2.5 rounded-lg border border-line-strong bg-subtle p-3">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-success" />
                   <div>
-                    <div className="import-summary__title">备份校验通过，请确认导入方式</div>
-                    <div className="import-summary__stats">
+                    <div className="text-[12.5px] font-semibold text-ink">备份校验通过，请确认导入方式</div>
+                    <div className="mt-0.5 text-[11.5px] text-muted tabular-nums">
                       日期标记 {pendingImport.summary.marksCount} 条 · 番茄记录{' '}
                       {pendingImport.summary.pomodorosCount} 条 · 倒数日{' '}
                       {pendingImport.summary.countdownsCount} 条
@@ -360,62 +396,87 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                   </div>
                 </div>
 
-                <div className="radio-group" role="radiogroup" aria-label="导入方式">
-                  <label className={`radio-option${importMode === 'merge' ? ' is-selected' : ''}`}>
+                <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="导入方式">
+                  <label
+                    className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-[9px] transition-colors ${
+                      mergeSelected
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
+                  >
                     <input
+                      className="mt-0.5 size-3.5 shrink-0 accent-accent"
                       type="radio"
                       name="import-mode"
                       value="merge"
-                      checked={importMode === 'merge'}
+                      checked={mergeSelected}
                       onChange={() => {
                         setImportMode('merge')
                         setConfirmOverwrite(false)
                       }}
                     />
-                    <span className="radio-option__text">
-                      <strong>合并导入（保留历史）</strong>
-                      <small>按记录 id 去重合并，只增补或更新备份中的数据，不删除现有其他月份记录。</small>
+                    <span className="flex flex-col gap-0.5">
+                      <strong className="text-[12.5px] font-semibold text-ink">合并导入（保留历史）</strong>
+                      <small className="text-[11.5px] leading-[1.55] text-muted">
+                        按记录 id 去重合并，只增补或更新备份中的数据，不删除现有其他月份记录。
+                      </small>
                     </span>
                   </label>
                   <label
-                    className={`radio-option radio-option--danger${importMode === 'overwrite' ? ' is-selected' : ''}`}
+                    className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-[9px] transition-colors ${
+                      overwriteSelected
+                        ? 'border-danger bg-danger-soft'
+                        : 'border-line bg-surface hover:border-line-strong'
+                    }`}
                   >
                     <input
+                      className="mt-0.5 size-3.5 shrink-0 accent-danger"
                       type="radio"
                       name="import-mode"
                       value="overwrite"
-                      checked={importMode === 'overwrite'}
+                      checked={overwriteSelected}
                       onChange={() => {
                         setImportMode('overwrite')
                         setConfirmOverwrite(false)
                       }}
                     />
-                    <span className="radio-option__text">
-                      <strong>覆盖导入（完整快照恢复，将清空备份外月份数据）</strong>
-                      <small>以备份为唯一快照，删除未包含在备份中的历史月份数据，并同步到云端。</small>
+                    <span className="flex flex-col gap-0.5">
+                      <strong
+                        className={`text-[12.5px] font-semibold ${
+                          overwriteSelected ? 'text-danger' : 'text-ink'
+                        }`}
+                      >
+                        覆盖导入（完整快照恢复，将清空备份外月份数据）
+                      </strong>
+                      <small className="text-[11.5px] leading-[1.55] text-muted">
+                        以备份为唯一快照，删除未包含在备份中的历史月份数据，并同步到云端。
+                      </small>
                     </span>
                   </label>
                 </div>
 
-                {importMode === 'overwrite' && (
-                  <div className="warning-box" role="alert">
-                    <TriangleAlert size={15} strokeWidth={2} />
+                {overwriteSelected && (
+                  <div
+                    className="flex items-start gap-[7px] rounded-lg border border-warning-line bg-warning-bg px-2.5 py-[9px] text-[11.5px] leading-[1.6] font-medium text-warning"
+                    role="alert"
+                  >
+                    <TriangleAlert size={15} strokeWidth={2} className="mt-px shrink-0" />
                     <span>
                       覆盖导入不可撤销：备份之外的所有月份标记、番茄记录与倒数日将被清空。确认后将需要再次点击按钮二次确认。
                     </span>
                   </div>
                 )}
 
-                <div className="import-confirm__actions">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={cancelPendingImport}>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className={BTN_GHOST_7} onClick={cancelPendingImport}>
                     取消
                   </button>
                   <button
                     type="button"
-                    className={`btn btn-sm ${importMode === 'overwrite' ? 'btn-danger' : 'btn-primary'}`}
+                    className={overwriteSelected ? BTN_DANGER_SM : BTN_PRIMARY_SM}
                     onClick={handleConfirmImport}
                   >
-                    {importMode === 'overwrite'
+                    {overwriteSelected
                       ? confirmOverwrite
                         ? '再次点击确认覆盖导入'
                         : '确认覆盖导入'
@@ -427,8 +488,8 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
           </section>
         </div>
 
-        <footer className="modal__footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+        <footer className="flex justify-end gap-2 border-t border-line bg-surface px-[18px] py-3">
+          <button type="button" className={BTN_GHOST_LG} onClick={onClose}>
             完成
           </button>
         </footer>
