@@ -73,6 +73,12 @@ function addDays(baseKey: string, delta: number): string {
   return formatDateKey(d)
 }
 
+function isValidSolarDate(year: number, month: number, day: number): boolean {
+  if (year < 1901 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) return false
+  const dt = new Date(year, month - 1, day, 12, 0, 0, 0)
+  return dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day
+}
+
 export function parseTodoCommand(input: unknown, todayKey: string = getTodayKey()): ParsedTodoCommand | null {
   if (typeof input !== 'string') return null
   const trimmed = input.trim()
@@ -86,8 +92,13 @@ export function parseTodoCommand(input: unknown, todayKey: string = getTodayKey(
   // 1. YYYY-MM-DD or YYYY/M/D
   const isoMatch = rest.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s+(.+)$/)
   if (isoMatch) {
-    dateKey = `${isoMatch[1]}-${pad2(Number(isoMatch[2]))}-${pad2(Number(isoMatch[3]))}`
-    rest = isoMatch[4].trim()
+    const y = Number(isoMatch[1])
+    const m = Number(isoMatch[2])
+    const d = Number(isoMatch[3])
+    if (isValidSolarDate(y, m, d)) {
+      dateKey = `${y}-${pad2(m)}-${pad2(d)}`
+      rest = isoMatch[4].trim()
+    }
   } else {
     // 2. M月D日 / M月D号
     const mdMatch = rest.match(/^(\d{1,2})月(\d{1,2})[日号]?\s+(.+)$/)
@@ -95,11 +106,17 @@ export function parseTodoCommand(input: unknown, todayKey: string = getTodayKey(
       const y = Number(todayKey.slice(0, 4))
       const m = Number(mdMatch[1])
       const d = Number(mdMatch[2])
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        let candidate = `${y}-${pad2(m)}-${pad2(d)}`
-        if (candidate < todayKey) candidate = `${y + 1}-${pad2(m)}-${pad2(d)}`
-        dateKey = candidate
-        rest = mdMatch[3].trim()
+      if (isValidSolarDate(y, m, d) || isValidSolarDate(y + 1, m, d)) {
+        let targetYear = y
+        if (!isValidSolarDate(y, m, d)) {
+          targetYear = y + 1
+        } else if (`${y}-${pad2(m)}-${pad2(d)}` < todayKey && isValidSolarDate(y + 1, m, d)) {
+          targetYear = y + 1
+        }
+        if (isValidSolarDate(targetYear, m, d)) {
+          dateKey = `${targetYear}-${pad2(m)}-${pad2(d)}`
+          rest = mdMatch[3].trim()
+        }
       }
     } else {
       // 3. 今天 / 明天 / 后天 / 大后天

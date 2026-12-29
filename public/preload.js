@@ -71,6 +71,13 @@ window.services = {
       })
       if (!files || !files.length) return { canceled: true }
       const filePath = files[0]
+      const stat = fs.statSync(filePath)
+      if (!stat.isFile()) {
+        return { canceled: false, error: '所选路径不是有效文件' }
+      }
+      if (stat.size > 10 * 1024 * 1024) {
+        return { canceled: false, error: '备份文件超过 10MB 上限，请确认文件是否正确' }
+      }
       const content = fs.readFileSync(filePath, 'utf-8')
       return { canceled: false, content, filePath }
     } catch (err) {

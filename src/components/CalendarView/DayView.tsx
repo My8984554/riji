@@ -190,6 +190,7 @@ export default function DayView({ dateKey, onChangeDate }: DayViewProps) {
   const shiftDay = (delta: number) => {
     const next = parseDateKey(dateKey)
     next.setDate(next.getDate() + delta)
+    if (next.getFullYear() < 1901 || next.getFullYear() > 2099) return
     onChangeDate(formatDateKey(next))
   }
 

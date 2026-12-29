@@ -380,12 +380,27 @@ function handleAddCountdown(raw: Record<string, unknown>) {
       raw.targetDate === undefined || raw.targetDate === null || raw.targetDate === ''
         ? null
         : resolveInputDate(raw.targetDate)
-    const baseLunarYear = rawTarget
-      ? Number(rawTarget.slice(0, 4))
-      : Number(getTodayKey().slice(0, 4))
-    const resolved =
-      resolveLunarToSolarDateKey(baseLunarYear, lunarMonth, lunarDay) ??
-      resolveLunarToSolarDateKey(baseLunarYear + 1, lunarMonth, lunarDay)
+    const todayKey = getTodayKey()
+    let resolved: string | null = null
+    if (rawTarget) {
+      const baseLunarYear = Number(rawTarget.slice(0, 4))
+      resolved =
+        resolveLunarToSolarDateKey(baseLunarYear, lunarMonth, lunarDay) ??
+        resolveLunarToSolarDateKey(baseLunarYear + 1, lunarMonth, lunarDay)
+    } else {
+      const todayYear = Number(todayKey.slice(0, 4))
+      let fallback: string | null = null
+      for (const ly of [todayYear - 1, todayYear, todayYear + 1]) {
+        const candidate = resolveLunarToSolarDateKey(ly, lunarMonth, lunarDay)
+        if (!candidate) continue
+        fallback = candidate
+        if (candidate >= todayKey) {
+          resolved = candidate
+          break
+        }
+      }
+      if (!resolved) resolved = fallback
+    }
     if (!resolved) {
       throw new Error(
         `无法将农历 ${lunarMonth} 月 ${lunarDay} 日换算为公历日期，请检查 lunarMonth（1–12）与 lunarDay（1–30）`

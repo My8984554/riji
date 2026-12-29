@@ -191,8 +191,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (dateKey >= tk) continue
         const overdue = (items || []).filter((m) => !m.done)
         for (const mark of overdue) {
-          db.deleteMark(dateKey, mark.id)
           db.upsertMark(tk, { ...mark, done: false })
+          db.deleteMark(dateKey, mark.id)
           count += 1
         }
       }
@@ -216,16 +216,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshAllData = useCallback(() => {
     const nextSettings = db.getSettings()
     const nextCountdowns = db.getCountdowns()
+    const allMarks = db.getAllMarksMap()
     setSettings(nextSettings)
     setCountdowns(nextCountdowns)
     setMarksByMonth((prev) => {
-      const next: MarksByMonth = {}
+      const next: MarksByMonth = { ...allMarks }
       const keys = new Set([
         ...Object.keys(prev),
         getMonthKey(getTodayKey()),
         `${viewYear}-${String(viewMonth).padStart(2, '0')}`
       ])
-      for (const mk of keys) next[mk] = db.getMonthMarks(mk)
+      for (const mk of keys) {
+        if (next[mk] === undefined) next[mk] = db.getMonthMarks(mk)
+      }
       return next
     })
     setPomodorosByMonth((prev) => {
@@ -352,6 +355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         startedAt: null
       }
       setPomodoro(nextPomo)
+      setPendingRegexPomo(null)
       persistRuntimeTimers(nextPomo, shortTimersRef.current)
     },
     [archiveFocusRecord, getSuggestedNextBreakMode, persistRuntimeTimers, pushToast]
@@ -555,6 +559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         startedAt: null
       }
       setPomodoro(nextPomo)
+      setPendingRegexPomo(null)
       persistRuntimeTimers(nextPomo, shortTimersRef.current)
     },
     [persistRuntimeTimers]
@@ -576,6 +581,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         startedAt: null
       }
       setPomodoro(nextPomo)
+      setPendingRegexPomo(null)
       persistRuntimeTimers(nextPomo, shortTimersRef.current)
     },
     [persistRuntimeTimers]

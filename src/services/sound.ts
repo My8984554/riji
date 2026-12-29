@@ -93,7 +93,16 @@ function stopActiveAmbient(): void {
       try {
         current.source.stop()
         current.source.disconnect()
-        current.extraNodes.forEach((n) => n.disconnect())
+        current.extraNodes.forEach((n) => {
+          try {
+            if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
+              ;(n as OscillatorNode).stop()
+            }
+          } catch {}
+          try {
+            n.disconnect()
+          } catch {}
+        })
         current.gain.disconnect()
       } catch {}
     }, 260)

@@ -392,6 +392,7 @@ export default function CalendarView() {
       }
       return
     }
+    if (cell.year < MIN_YEAR || cell.year > MAX_YEAR) return
     setSelectedDateKey(cell.dateKey)
     if (!cell.isCurrentMonth) setViewYearMonth(cell.year, cell.month)
     if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current)
@@ -488,6 +489,7 @@ export default function CalendarView() {
 
   const handleDayChangeDate = (nextKey: string) => {
     const d = parseDateKey(nextKey)
+    if (d.getFullYear() < MIN_YEAR || d.getFullYear() > MAX_YEAR) return
     setSelectedDateKey(nextKey)
     setViewYearMonth(d.getFullYear(), d.getMonth() + 1)
   }
@@ -513,6 +515,8 @@ export default function CalendarView() {
       }
       if (contextMenu) return
       if (pickerOpen) return
+      if (detailOpen) return
+      if (document.querySelector('[aria-modal="true"]')) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault()
@@ -520,9 +524,10 @@ export default function CalendarView() {
           e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -7 : 7
         const next = parseDateKey(selectedDateKey)
         next.setDate(next.getDate() + delta)
+        const nextYear = next.getFullYear()
+        if (nextYear < MIN_YEAR || nextYear > MAX_YEAR) return
         const nextKey = formatDateKey(next)
         setSelectedDateKey(nextKey)
-        const nextYear = next.getFullYear()
         const nextMonth = next.getMonth() + 1
         if (nextYear !== viewYear || nextMonth !== viewMonth) {
           setViewYearMonth(nextYear, nextMonth)

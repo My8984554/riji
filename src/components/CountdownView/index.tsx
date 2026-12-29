@@ -266,7 +266,14 @@ export default function CountdownView() {
     }
     let saveTargetDate = targetDate
     if (repeatType === 'yearly-lunar') {
-      const resolved = lunarMeta?.effectiveDate || resolveLunarToSolarDateKey(Number(todayKey.slice(0, 4)), lunarMonth, lunarDay)
+      const sameLunarAsEditing =
+        editingItem &&
+        resolveItemRepeat(editingItem) === 'yearly-lunar' &&
+        editingItem.lunarMonth === lunarMonth &&
+        editingItem.lunarDay === lunarDay
+      const resolved = sameLunarAsEditing
+        ? editingItem.targetDate
+        : lunarMeta?.effectiveDate || resolveLunarToSolarDateKey(Number(todayKey.slice(0, 4)), lunarMonth, lunarDay)
       if (!resolved) {
         pushToast('请选择有效的农历日期', 'warning')
         return
